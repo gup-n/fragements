@@ -13,10 +13,10 @@
 | 应用名 | 碎片 |
 | 包名 | `com.local.fragments`，保持不变 |
 | 当前版本 | v0.36.0（versionCode 88）· 开发中 |
-| 开发分支 | `feat/ui-polish-20261115`；v0.20.6~v0.21.1 的 tag 都从该分支提交构建，master 未合并 |
+| 开发分支 | `feat/ui-polish-20261115`；v0.20.6~v0.35.0 的 tag 都从该分支提交构建，master 未合并 |
 | 本轮恢复点 | tag `v0.20.6`（`f65e9ca`）保留上一版；`backup/pre-ui-polish-20261115` 保留 v0.20.5 / `76d91b0` |
 | 平台 | Android；目标设备 vivo Y78（V2278A），targetSdk 36 / minSdk 24 |
-| 数据 | 本地 SQLite 与 App 私有文件；数据库已有 v1–v17 迁移 |
+| 数据 | 本地 SQLite 与 App 私有文件；数据库已有 v1–v18 迁移 |
 
 ## 1. 产品与基本用法
 
@@ -39,7 +39,7 @@
 - 文档可以交给 AI：优化 / 精简 / 打标签 / 重新整理。**产出全部是提案**——
   先看建议、再看原稿，点「存为新文档」才写库，原稿一个字不动；重新整理会把旧的那篇归档。
 - 批量整理是**一篇篇过**：每篇单独生成、单独审批，跳过和失败都会如实计数。
-- 回收站是设置根页的一行（不在「数据与备份」里）：三类混排、可多选恢复、彻底删除要两步确认。
+- 回收站是设置根页的一行（不在「数据与备份」里）：碎片/文档/会话/小结四类混排、可多选恢复、彻底删除要两步确认。
 - 文档卡片**左滑**露出删除、**长按**弹菜单（编辑正文 / 移到回收站）；碎片详情页头可以
   **复制成新的一条（含图）**。
 
@@ -167,7 +167,7 @@ Git恢复分支只恢复代码，不恢复手机数据；设置切回默认风�
 
 ## 5. 安装、开发与发布
 
-已发布安装包以[GitHub Releases](https://github.com/gup-n/fragements/releases)中的raw APK asset为准，不是需登录下载的Actions artifact压缩包。当前v0.21.1已公开（下载链接匿名 HTTP 200 可达），包名和签名与v0.21.0相同；先做完整备份，再按Android提示覆盖安装，不要卸载旧版。
+已发布安装包以[GitHub Releases](https://github.com/gup-n/fragements/releases)中的raw APK asset为准，不是需登录下载的Actions artifact压缩包。当前 v0.35.0 已公开（下载链接匿名 HTTP 200 可达），包名不变；先做完整备份，再按Android提示覆盖安装，不要卸载旧版。
 
 技术栈为 React Native 0.88、Expo SDK 58、React 19.3、TypeScript 6、SQLite/FTS5与中文bigram；PDF.js、SheetJS、fflate承担本地阅读相关工作。路由由[App](<App.tsx>)的state管理，没有Expo Router、后端或新增导航库。
 

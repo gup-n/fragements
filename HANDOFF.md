@@ -1,6 +1,6 @@
 # 项目交接：当前开发分支
 
-最后整理：2026-11-21。本文记录当前工作树与接手入口，**不是发布说明**。先读[本轮间距返工与日历](<docs/plans/2026-11-15-spacing-and-calendar.md>)和[SPEC最新节](<SPEC.md>)；此前的[当前UI修订](<docs/plans/2026-11-15-ui-polish.md>)、[A方案](<docs/plans/2026-11-14-ui-refresh-ink-proposal.md>)与[实施契约](<docs/plans/2026-11-14-implementation-contracts.md>)保留为历史依据，操作规则见[项目AGENTS](<AGENTS.md>)。
+最后整理：2026-11-26。本文记录当前工作树与接手入口，**不是发布说明**。先读[SPEC最新节](<SPEC.md>)与本文 §2 的 v0.36.0 进展；此前的[间距返工与日历](<docs/plans/2026-11-15-spacing-and-calendar.md>)、[当前UI修订](<docs/plans/2026-11-15-ui-polish.md>)、[A方案](<docs/plans/2026-11-14-ui-refresh-ink-proposal.md>)与[实施契约](<docs/plans/2026-11-14-implementation-contracts.md>)保留为历史依据，操作规则见[项目AGENTS](<AGENTS.md>)。
 
 ## 1. 三十秒速览
 
@@ -15,7 +15,7 @@
 | 发布状态 | **v0.36.0 未发布**；最新发布 v0.35.0（[CI 44873073103](https://github.com/gup-n/fragements/actions/runs/44873073103)，26,381,726 字节，SHA-256 `d44d7f6c…1c34`，`draft=false`；签名地址 9 路并行分段拉取拼接：九段字节数全对、文件头 `PK`、本地算 sha256、zip 641 条无坏项）。**发布说明第一次抽出来只有「验证」四条** —— `release_notes.mjs` 只认 `- ` 条目，而这一版前六节是段落；脚本已修（不足 6 条时用无 bullet 的节标题兜底），Release body 已手动 PATCH。可回退：v0.34.0（26,377,298 字节，SHA-256 `5709eb36…dd30`）、v0.32.0（26,360,894 字节）、v0.31.1（26,354,426 字节）、v0.31.0（26,359,230 字节）。**v0.34.0 与 v0.35.0 的真机都没验** |
 | 本轮代码恢复点 | `backup/pre-ui-polish-20261115` / `76d91b0`（含完整备份、快速记录和分享）；原开发分支不变 |
 | 技术 | RN0.88 / Expo SDK58 / React19.3 / TypeScript6；Android单端 |
-| 数据 | 本地SQLite和私有文件，已有17段结构迁移；无账号、后端、同步 |
+| 数据 | 本地SQLite和私有文件，已有18段结构迁移（v18 加 `notes.deleted_at`）；无账号、后端、同步 |
 | AI | 配置的OpenAI兼容服务；官方支持模型使用 `deepseek-flash` / `deepseek-v4-pro` |
 
 **不要恢复旧入口：** 没有独立整理页、知识卡实体或标签管理/筛选。回顾分待办 / 日历 / 小结三个 tab；现行小结生成只有月。旧tags、旧类型、旧表或兼容解析仍保留，不表示有对应UI。
@@ -633,7 +633,7 @@ v0.20.6 的完整备份、快速记录、分享接收和可靠性代码保留；
 
 **不能据此宣称通过的项目：** 真机布局/字体/配色、中文输入法、TalkBack与回焦、手势跟手感、原生WebView/PDF、覆盖安装、原生SQLite迁移及故障恢复、真实模型输出。源码与内存桩不等于原生端到端验收。
 
-**仍单列的风险：** 16段历史迁移执行器未完成专门的事务/备份故障验收；Markdown不是完整数据库/附件备份；Git恢复点不能恢复手机数据；冷启动原生颜色与JS偏好可能不同。不要写“功能完整、只差装包”。
+**仍单列的风险：** 18段历史迁移执行器未完成专门的事务/备份故障验收；Markdown不是完整数据库/附件备份；Git恢复点不能恢复手机数据；冷启动原生颜色与JS偏好可能不同。不要写“功能完整、只差装包”。
 
 ### 仍未实现（本期未覆盖，不要当成已完成）
 
@@ -688,7 +688,7 @@ v0.20.6 的完整备份、快速记录、分享接收和可靠性代码保留；
 | `src/types.ts` [打开](<src/types.ts>) | 510 | 领域类型、引用/会话（含答案版本）、文档、配图与PendingFragmentImage |
 | `src/version.ts` [打开](<src/version.ts>) | 8 | 与包配置同步的应用版本常量 |
 | `src/components/DocEditor.tsx` [打开](<src/components/DocEditor.tsx>) | 461 | 写文档（新建与编辑同一界面）：标题、正文、标签、放弃确认；保存即入库 |
-| `src/components/TrashPane.tsx` [打开](<src/components/TrashPane.tsx>) | 321 | 回收站：三类混排、多选、批量恢复/彻底删除（两步确认）、30 天倒计时 |
+| `src/components/TrashPane.tsx` [打开](<src/components/TrashPane.tsx>) | 321 | 回收站：四类混排（碎片/文档/会话/小结）、多选、批量恢复/彻底删除（两步确认）、30 天倒计时 |
 | `src/components/ProposalSheet.tsx` [打开](<src/components/ProposalSheet.tsx>) | 238 | 审批面板：建议/原稿两页签、字数对比，三个出口（存为新文档/只存标签/放弃） |
 | `src/components/DocBatchSheet.tsx` [打开](<src/components/DocBatchSheet.tsx>) | 288 | 批量工作流：一篇篇过，每篇都要单独审批；跳过与失败分开计数 |
 | `src/util/trash.ts` [打开](<src/util/trash.ts>) | 125 | 30 天口径、剩几天、分组与顶部那句话（纯函数） |
@@ -780,7 +780,7 @@ v0.20.6 的完整备份、快速记录、分享接收和可靠性代码保留；
 
 | 文件 | 行 | 当前职责 |
 |---|---|---|
-| `src/components/TabBar.tsx` [打开](<src/components/TabBar.tsx>) | 118 | 底栏四项（碎片/文档/回顾/问），flex:1 四等分且每槽≥48dp；选中用实心图标+加粗+短线头，不只靠颜色 |
+| `src/components/TabBar.tsx` [打开](<src/components/TabBar.tsx>) | 118 | 底栏五项（碎片/文档/问/回顾/设置），flex:1 五等分且每槽≥48dp；选中用实心图标+加粗+短线头，不只靠颜色 |
 | `src/components/GlassBackdrop.tsx` [打开](<src/components/GlassBackdrop.tsx>) | 62 | 墨水风格专属毛玻璃垫层：dimezis 真模糊 + 纸色遮罩保证正文可读；`glassable()` 决定卡片是否让出实底 |
 | `src/components/IconButton.tsx` [打开](<src/components/IconButton.tsx>) | 171 | 默认48dp槽；compact为36槽+hitSlop补48；短label、选中/禁用/焦点语义，diameter只管视觉底 |
 | `src/components/EmptyState.tsx` [打开](<src/components/EmptyState.tsx>) | 80 | 空屏的唯一实现：48 圆底 + 标题 + 可选一句说明；`fill` 撑满、`tone="accent"` 只给首页那一个「邀请型」空屏 |
@@ -857,19 +857,19 @@ v0.20.6 的完整备份、快速记录、分享接收和可靠性代码保留；
 | `scripts/assert_ask.cjs` [打开](<scripts/assert_ask.cjs>) | 970 | 100项：问页意图、草稿与输出兼容、抽屉契约；v0.33 起含回答版本（追加/切换/上限/上下文） |
 | `scripts/assert_reliability.cjs` [打开](<scripts/assert_reliability.cjs>) | 1884 | 真实模块+内存桩的故障、授权、迁出/恢复和控制流回归 |
 | `scripts/assert_appearance.cjs` [打开](<scripts/assert_appearance.cjs>) | 447 | 两轴外观、真实对比度、PDF与阅读器契约 |
-| `scripts/assert_ui.cjs` [打开](<scripts/assert_ui.cjs>) | 877 | 48项纯内存UI布局/控件回归：语义字号、窄屏底栏、间距 token、空屏与分享契约，非真机视觉验收 |
+| `scripts/assert_ui.cjs` [打开](<scripts/assert_ui.cjs>) | 877 | 49项纯内存UI布局/控件回归：语义字号、窄屏底栏、间距 token、空屏与分享契约，非真机视觉验收 |
 | `scripts/assert_reminder.cjs` [打开](<scripts/assert_reminder.cjs>) | 227 | 13项：提醒时刻、不重排、3天冷却、账清就撤、正文与权限失配口径，外加「用 createSuite 的脚本必须设退出码」的卫生检查 |
 | `scripts/assert_paging.cjs` [打开](<scripts/assert_paging.cjs>) | 162 | 10项：页大小、去重接页、剩余条数、SQL 的 localtime 口径、四处不再依赖全量数组、筛选只覆盖已加载、搜索两路合并 |
 | `scripts/assert_update.cjs` [打开](<scripts/assert_update.cjs>) | 121 | 7项：残包续传的四个判据（版本/源/大小/已下全）、切后台不算卡死、百分比、以及「下载不许退回一次性任务」「面板卸载不许删残包」两条源码卫生 |
-| `scripts/assert_recycle.cjs` | 633 | 38项：逐条扫 SQL 的软删过滤、五条写路径不碰回收站、迁移与版本号同事务、恢复只补真恢复的行、标签查重同源 |
+| `scripts/assert_recycle.cjs` | 633 | 38项：逐条扫 SQL 的软删过滤（含 notes）、八条写路径不碰回收站、迁移与版本号同事务、恢复只补真恢复的行、标签查重同源 |
 | `scripts/test_loader.cjs` [打开](<scripts/test_loader.cjs>) | 305 | 测试用内存编译/依赖桩/AST抽取，不加载真实数据库或网络 |
 | `src/util/windows.ts` | 16 | 列表窗口与搜索上限的唯一常量：`NOTES_WINDOW` / `SEARCH_LIMIT` / `DOC_SEARCH_LIMIT` |
 | `scripts/check_ci.mjs` | 39 | `package.json` 的 test 链与 Android workflow 的 `npm run` 步骤逐条比对；少跑一步就红 |
-| `scripts/check_docs.mjs` [打开](<scripts/check_docs.mjs>) | 265 | 文档机器一致性（行数表连 .cjs/.mjs 一起查）；不得通过降低覆盖率躲检查 |
+| `scripts/check_docs.mjs` [打开](<scripts/check_docs.mjs>) | 316 | 文档机器一致性（版本号/迁移段数/行数表/死链/路径/行号/提示词/条数，行数表连 .cjs/.mjs 一起查）；不得通过降低覆盖率躲检查 |
 
 ## 5. 数据模型与可靠性边界
 
-结构版本仍为16，**没有本轮新表或改写历史迁移**。
+结构版本为 v18（v0.36 加 `notes.deleted_at`），**没有本轮新表；历史迁移一段未改写**。
 
 | 存储 | 当前用途与兼容边界 |
 |---|---|

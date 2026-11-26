@@ -53,7 +53,7 @@
 - 会话锁定文档集合，换集合新建会话。历史存范围及引用快照；旧会话默认 records，新数据无效则明确报错。D 引用映射本轮真实 documentId／内容版本／切片／定位，快照保存本轮实际发送的片段，不编原页码。
 - 每次问答有完整输入预算（资料＋历史＋问题＋提示词），多文档公平装填；局部检索不得冒充全文通读。超出处理能力保留原件、明确限制，不静默截断为完整结果。
 - 应用级任务防重、取消与代次校验覆盖解析和写回；离页不重复上传，删除／取消后迟到结果不覆盖新状态，重试失败保留旧可读正文。
-- SQLite 只追加迁移（当前 v16），保留旧 id／原件路径／正文／会话／配图；迁移事务化并保留迁移前数据库恢复点。现有 Markdown 导出不含文档与图片文件，不能声称它是完整备份。
+- SQLite 只追加迁移（当前 v18），保留旧 id／原件路径／正文／会话／配图；迁移事务化并保留迁移前数据库恢复点。现有 Markdown 导出不含文档与图片文件，不能声称它是完整备份。
 - 文档内容按不可信资料处理；不执行宏、PDF 脚本、文档指令或自动外链。导入／浏览／查找在本地，用户发送提问才将选定片段交给配置的 AI 服务；这与 MinerU 原件上传分别告知。
 - 采用主／子 Agent 分工：主 Agent 独占共享类型、Repo／迁移、路由与集成；子 Agent 按不重叠模块实现。GitHub CI 构建 APK，测试不调用项目付费 AI，不上传用户文件，不本地打包。
 
@@ -221,7 +221,7 @@
 |---|---|---|
 | 框架 | React Native + Expo SDK 58 | 复用已有 TypeScript/React 经验；prebuild 后直接出 APK 装机，不依赖 Expo Go |
 | 语言 | TypeScript | — |
-| 存储 | expo-sqlite（本地 SQLite，迁移到 v16）+ FTS5 全文索引 | 结构化查询、索引、事务；中文用 bigram 分词才能搜两个字 |
+| 存储 | expo-sqlite（本地 SQLite，迁移到 v18）+ FTS5 全文索引 | 结构化查询、索引、事务；中文用 bigram 分词才能搜两个字 |
 | 密钥 | expo-secure-store（Android Keystore 加密） | API Key 不落明文 |
 | 文件导出 | expo-file-system + expo-sharing | 生成 md 后走系统分享，可直接存到电脑或网盘 |
 | 导航 | 自实现轻量页面栈（5 个页面：时间轴 / 回顾 / 问 / 设置 / 文档；v0.16 删掉整理页） | 不引入 react-navigation，减少依赖与配置成本 |
@@ -687,7 +687,8 @@ CREATE TABLE notes (
   title      TEXT,
   body_md    TEXT    NOT NULL,
   period     TEXT,                 -- 2026-10-20 / 2026-W43 / 2026-10 ；theme 为空
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  deleted_at INTEGER                -- v18：软删时间戳（null = 未删）；到期由 purge 真正删除
 );
 
 -- 键值配置
@@ -772,7 +773,7 @@ CREATE VIRTUAL TABLE document_chunks_fts USING fts5(text, tokenize = 'unicode61'
 `organize_sessions(finished, updated_at DESC)`、`ask_sessions(archived, updated_at DESC)`、
 `documents(updated_at DESC)`、`document_chunks(document_id, content_revision, ordinal)`。
 
-迁移机制：`PRAGMA user_version` 记录已执行到第几条，`MIGRATIONS` 数组只追加不修改。**当前到 v17。**
+迁移机制：`PRAGMA user_version` 记录已执行到第几条，`MIGRATIONS` 数组只追加不修改。**当前到 v18。**
 v6 做三件事：`DROP TABLE knowledge_cards`、`DROP TABLE ask_logs`、建 `fragment_fts` 与 `organize_sessions`。
 v7 给 `todos` 加 `done_at`，用 `created_at` 回填旧完成项，并物理清理超过 5 条的旧完成项。
 v8 建 `ask_sessions`：会话正文与引用快照一起存，历史重开不依赖当时的检索结果。
@@ -781,6 +782,7 @@ v10 把文档做成工作区：`documents` 加 `content_revision` / `indexed_rev
 建 `document_chunks` 与 `document_chunks_fts`，`ask_sessions` 加 `scope_json`。
 v17（v0.28）加软删与分类：`fragments` / `documents` / `ask_sessions` 各加 `deleted_at`，
 `documents` 加 `origin_id` / `stage`，建 `doc_tags` / `doc_tag_links` / `doc_proposals`。详见 §9.1。
+v18（v0.36）给 `notes` 加 `deleted_at`：月总结删除改为软删，回收站扩到第四类对象（详见 §9.1.1）。
 
 **v10 为什么不给旧文档自动建索引**：建索引要跑分词、切片、写 FTS，属于用户点「准备资料」的动作。
 借迁移之名做掉，等于用户升级完发现几十篇文档同时开始吃 CPU，而且不知道是谁在动。
@@ -1367,9 +1369,9 @@ util/         纯函数：草稿收敛、装箱、分词、日期、图片标记
 **新增一类「会让内容消失」的操作**（真删、合并、归档），必须做成看得见的按钮、
 默认不勾，并且在 `Repo` 层留一条恢复路径。**只在界面上把默认值设成 false 不算数。**
 
-## 9.1 回收站、个人文档、标签与 AI 提案（v0.28）
+## 9.1 回收站、个人文档、标签与 AI 提案（v0.28；v0.36 扩到小结）
 
-### 9.1.1 一张表三处软删
+### 9.1.1 一张表式软删（四类对象）
 
 删除不再 `DELETE`，只写 `deleted_at`。**恢复 = 置空，彻底删除才删行与文件。**
 
@@ -1378,9 +1380,10 @@ util/         纯函数：草稿收敛、装箱、分词、日期、图片标记
 | 碎片 | `fragments.deleted_at` | 行、配图行、配图文件 | 重建 FTS 行（`reindexFragment`） |
 | 文档 | `documents.deleted_at` | 行、正文、切片、FTS、原件文件 | 无（切片还在，直接能问） |
 | 会话 | `ask_sessions.deleted_at` | 行、轮次全文 | 无 |
+| 小结 | `notes.deleted_at`（v18） | 行、正文 | 无；`listNotes` / `findNote` / `upsertNote` 过滤已删 |
 
 **唯一判据是 `deleted_at IS NULL`**，所以每一条列表查询都要带上它。
-`scripts/assert_recycle.cjs` 逐条扫 SQL：带 `FROM/JOIN fragments|documents|ask_sessions`
+`scripts/assert_recycle.cjs` 逐条扫 SQL：带 `FROM/JOIN fragments|documents|ask_sessions|notes`
 的语句必须满足下列之一 —— 有 `deleted_at IS NULL`（或 `IS NOT NULL`，回收站正要看它）、
 是 `DELETE FROM`（彻底删除）、或语句前 400 字内有 `trash:ok` 并写明理由（按 id 读一行的内部动作）。
 
@@ -1492,7 +1495,7 @@ components/ProposalSheet  建议 / 原稿两页签 + 三个出口
 - [x] 待办（v0.15 重做）：回顾页、完成标记、**两层子项与勾选级联**、新建 / 编辑 / 多选合并（可撤回）
 - [x] **整理并进「问」**（v0.16）：一句话发起整理碎片 / 整理待办 / 写月小结；产出先审阅可改，通过才写文档；知识文档带摘要与全文检索
 - [x] Markdown 导出（时间轴 + 待办 + 标签索引）与**导入**（判重 + 预览确认）、AI 配置与连接测试
-- [x] SQLite 迁移到 v17（含 v0.28 的软删、文档标签与 AI 提案）、FTS5 索引与重建入口
+- [x] SQLite 迁移到 v18（含 v0.28 的软删、文档标签与 AI 提案，v0.36 的月总结软删）、FTS5 索引与重建入口
 - [x] **搜索命中**（v0.10.0）：正文描底色、每条「N 处」、详情页逐处跳转（段落实测 y）
 - [x] **文档库**（v0.10.0）：上传 / 原文件留存 / MinerU 轻量解析 / 阅读 / 重新解析 / 删除
 - [x] **精准解析通道**（v0.11.0）：Token、200 MB / 200 页、doc/ppt/xls；支持矩阵收敛到 `util/docSupport.ts`

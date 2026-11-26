@@ -230,7 +230,58 @@ for (const doc of DOCS) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 8. 文件体积：单份文档不该再无限长                                     */
+/* 8. 数据库结构版本：文档写的「当前到 vN」必须等于 MIGRATIONS 的条数    */
+/* ------------------------------------------------------------------ */
+/*
+ * 为什么加这条：v0.36 加了 v18（`notes.deleted_at`），代码和 README/SPEC/AGENTS 都改了，
+ * HANDOFF 的「结构版本仍为16」却留了一版 —— 而这类数字**没有任何运行时会报错**，
+ * 只有下一个人照着文档推断现状时才会被误导。能算出来的就别让人数。
+ */
+{
+  const src = read('src/db/repo.native.ts').split('\n');
+  const start = src.findIndex((l) => l.startsWith('const MIGRATIONS'));
+  const end = start < 0 ? -1 : src.indexOf('];', start);
+  if (start < 0 || end < 0) {
+    fail('迁移版本', 'src/db/repo.native.ts 里找不到 MIGRATIONS 数组');
+  } else {
+    // 一条迁移 = 一个以两个空格 + 反引号开头的模板字符串项
+    const count = src.slice(start + 1, end).filter((l) => l === '  `').length;
+    if (!count) fail('迁移版本', 'MIGRATIONS 里一条都没数出来，正则可能失效了');
+
+    const claims = [
+      ['README.md', /数据库已有 v1–v(\d+) 迁移/],
+      ['SPEC.md', /SQLite 只追加迁移（当前 v(\d+)）/],
+      ['SPEC.md', /MIGRATIONS` 数组只追加不修改。\*\*当前到 v(\d+)。\*\*/],
+      ['SPEC.md', /expo-sqlite（本地 SQLite，迁移到 v(\d+)）/],
+      ['HANDOFF.md', /\|\s*数据\s*\|[^|]*已有(\d+)段结构迁移/],
+      ['HANDOFF.md', /^结构版本为 v(\d+)/m],
+      ['AGENTS.md', /\*\*(\d+)段迁移不改写/],
+    ];
+    for (const [doc, re] of claims) {
+      const m = read(doc).match(re);
+      if (!m) {
+        fail('迁移版本', `${doc} 里没找到与 ${re} 对应的结构版本声明`);
+        continue;
+      }
+      if (Number(m[1]) !== count) {
+        fail('迁移版本', `${doc} 写的是 v${m[1]}，repo.native.ts 实际有 ${count} 段迁移`);
+      }
+    }
+
+    // 同上：任何文档里的「当前到 vN / 迁移到 vN / v1–vN」都不许比实际更新或更旧
+    for (const doc of DOCS) {
+      if (doc === 'CHANGELOG.md') continue; // 编年史，记的是当时
+      for (const m of read(doc).matchAll(/(?:当前到|迁移到|迁移至) ?v(\d+)/g)) {
+        if (Number(m[1]) !== count) {
+          fail('迁移版本', `${doc} 写「${m[0]}」，实际 ${count} 段`);
+        }
+      }
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 9. 文件体积：单份文档不该再无限长                                     */
 /* ------------------------------------------------------------------ */
 {
   for (const doc of DOCS) {
@@ -246,7 +297,7 @@ const DIM = '\x1b[2m';
 const RESET = '\x1b[0m';
 
 if (!problems.length) {
-  console.log(`${GREEN}文档一致性检查通过${RESET} ${DIM}（版本号 / 行数表 / 死链 / 路径 / 行号 / 提示词 / 条数）${RESET}`);
+  console.log(`${GREEN}文档一致性检查通过${RESET} ${DIM}（版本号 / 迁移版本 / 行数表 / 死链 / 路径 / 行号 / 提示词 / 条数）${RESET}`);
   process.exit(0);
 }
 
