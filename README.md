@@ -6,14 +6,14 @@
 
 个人单机 Android 记录工具。记录时不要求分类；「问」负责问答、整理碎片、整理待办和发起月总结。没有账号、应用后端或云同步；**这不表示 AI、联网搜索和云解析不会发送资料**，外发边界见下文。
 
-**v0.36.0 开发中，尚未发布。最新发布仍是 v0.35.0。** [下载 APK（约 26.4 MB）](https://github.com/gup-n/fragements/releases/download/v0.35.0/fragments-v0.35.0.apk) · [版本说明](https://github.com/gup-n/fragements/releases/tag/v0.35.0)。26,381,726 字节，SHA-256 `d44d7f6cbae42dcf0973f069fbc3fa30a3d17b15cf9da4083029c0647dd41c34`，`draft=false`。可回退：[v0.34.0](https://github.com/gup-n/fragements/releases/download/v0.34.0/fragments-v0.34.0.apk)（26,377,298 字节，SHA-256 `5709eb36…dd30`）、[v0.32.0](https://github.com/gup-n/fragements/releases/download/v0.32.0/fragments-v0.32.0.apk)（26,360,894 字节）、[v0.31.1](https://github.com/gup-n/fragements/releases/download/v0.31.1/fragments-v0.31.1.apk)（26,354,426 字节）、[v0.31.0](https://github.com/gup-n/fragements/releases/download/v0.31.0/fragments-v0.31.0.apk)（26,359,230 字节）。v0.36.0 先修「读库失败装成空库」「软删之后还会被写」「会话保存失败不说话」，把恢复备份改成失败能退回旧库、恢复点能在设置里找到，分享接收挪到后台并加了体积上限，输入框草稿会落盘，并补上 CI 漏跑的回收站断言；**真机仍未实测**。
+**v0.36.0 已于 2026-11-22 发布**（[发布页](https://github.com/gup-n/fragements/releases/tag/v0.36.0)，APK 26,400,150 字节，SHA-256 `a807e635…752a`，`draft=false`）。但**当前工作树已超出这个发布包**：v18 迁移（月总结软删）、回收站第四类对象，以及复审修回的七处缺陷（含一处**备份丢图丢原件**的 P0）都不在已发布的 APK 里，尚未发布。[下载已发布的 v0.36.0](https://github.com/gup-n/fragements/releases/download/v0.36.0/fragments-v0.36.0.apk) · 可回退：[v0.35.0](https://github.com/gup-n/fragements/releases/download/v0.35.0/fragments-v0.35.0.apk)（26,381,726 字节，SHA-256 `d44d7f6cbae42dcf0973f069fbc3fa30a3d17b15cf9da4083029c0647dd41c34`）、[v0.34.0](https://github.com/gup-n/fragements/releases/download/v0.34.0/fragments-v0.34.0.apk)（26,377,298 字节）、[v0.32.0](https://github.com/gup-n/fragements/releases/download/v0.32.0/fragments-v0.32.0.apk)（26,360,894 字节）。**已发布的 v0.36.0 有两个已知问题**：完整备份只打包了数据库（图片与原件被过滤掉，成功提示却按库里行数报份数），以及两处恢复时序缺陷；修法在未发布的提交 `6af18f2` 里。真机仍未实测。
 
 | 项 | 值 |
 |---|---|
 | 应用名 | 碎片 |
 | 包名 | `com.local.fragments`，保持不变 |
-| 当前版本 | v0.36.0（versionCode 88）· 开发中 |
-| 开发分支 | `feat/ui-polish-20261115`；v0.20.6~v0.35.0 的 tag 都从该分支提交构建，master 未合并 |
+| 当前版本 | v0.36.0（versionCode 88）· **已发布**；但工作树已超出发布包（v18 迁移 + 复审修回未发布） |
+| 开发分支 | `feat/ui-polish-20261115`；v0.20.6~v0.36.0 的 tag 都从该分支提交构建，master 未合并 |
 | 本轮恢复点 | tag `v0.20.6`（`f65e9ca`）保留上一版；`backup/pre-ui-polish-20261115` 保留 v0.20.5 / `76d91b0` |
 | 平台 | Android；目标设备 vivo Y78（V2278A），targetSdk 36 / minSdk 24 |
 | 数据 | 本地 SQLite 与 App 私有文件；数据库已有 v1–v18 迁移 |
@@ -167,7 +167,7 @@ Git恢复分支只恢复代码，不恢复手机数据；设置切回默认风�
 
 ## 5. 安装、开发与发布
 
-已发布安装包以[GitHub Releases](https://github.com/gup-n/fragements/releases)中的raw APK asset为准，不是需登录下载的Actions artifact压缩包。当前 v0.35.0 已公开（下载链接匿名 HTTP 200 可达），包名不变；先做完整备份，再按Android提示覆盖安装，不要卸载旧版。
+已发布安装包以[GitHub Releases](https://github.com/gup-n/fragements/releases)中的raw APK asset为准，不是需登录下载的Actions artifact压缩包。当前 v0.36.0 已公开，包名不变；先做完整备份，再按Android提示覆盖安装，不要卸载旧版。**注意 v0.36.0 的完整备份会丢图片与原件**（见文首说明），升级前请另存图片与文档原件。
 
 技术栈为 React Native 0.88、Expo SDK 58、React 19.3、TypeScript 6、SQLite/FTS5与中文bigram；PDF.js、SheetJS、fflate承担本地阅读相关工作。路由由[App](<App.tsx>)的state管理，没有Expo Router、后端或新增导航库。
 
