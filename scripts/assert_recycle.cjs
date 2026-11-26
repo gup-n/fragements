@@ -587,6 +587,11 @@ test('写回收站里的行也要被挡住，不只是读', () => {
   check('async insertFragmentImages(', 'deleted_at IS NULL');
   check('async setFragmentImageText(', 'deleted_at IS NULL');
   check('async markFragmentsOrganized(', 'deleted_at IS NULL');
+  /*
+   * 删一张配图也会改正文并 reindex —— 复审发现它原来不看 deleted_at：
+   * 详情页停在删除之前那一版时，删图会给已删碎片插回一条 FTS 行。
+   */
+  check('async deleteFragmentImage(', 'deleted_at');
 
   /*
    * commitDraft 里有两处 deleted_at（会话读取和 organized_at），

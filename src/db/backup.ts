@@ -44,11 +44,22 @@ interface Collected {
   size: number;
 }
 
+/**
+ * 把一个目录里的文件读进内存，供打包。
+ *
+ * **不要在这里按文件名过滤。** v0.36 第二批为「恢复点」加了个
+ * `^pre-(restore|migrate)-.*\.db$` 的判断，却把这段函数放在了共用的 `collect` 上 ——
+ * 而它的另外两个调用方要收的是 `fragment-images/` 与 `documents/`，
+ * 那里的文件叫 `f1234-ab12cd.jpg`、`手册.pdf`，一个都过不了这个正则。
+ * 结果：备份包里只剩下数据库，图片与原件全丢，而成功提示仍按库里的行数
+ * 报「N 张图 · M 份文档」——用户要到换机恢复时才发现图没了。
+ * 枚举恢复点请用 `listSafetyCopies()`，不要复用这里。
+ */
 async function collect(dir: Directory): Promise<Collected[]> {
   if (!dir.exists) return [];
   const out: Collected[] = [];
   for (const item of dir.list()) {
-    if (!(item instanceof File) || !/^pre-(restore|migrate)-/.test(item.name) || !item.name.endsWith('.db')) continue;
+    if (!(item instanceof File)) continue;
     try {
       const bytes = await item.bytes();
       out.push({ name: item.name, bytes, size: bytes.byteLength });
@@ -104,11 +115,25 @@ export async function createBackup(deps: BackupDeps): Promise<BackupResult> {
       );
     }
 
+    /*
+     * 清单里的份数用**实际打进包的份数**，不是库里的行数。
+     *
+     * 两者可能不等：配图或原件的文件可能已经不在了（用户清理过、换机没带过来），
+     * 某个文件也可能读不出来。用行数报「9 张图」而包里只有 7 张，
+     * 用户要等到恢复那天才发现少了两张 —— 而这正是备份最不该撒的谎。
+     * 数据库那份是快照，碎片条数仍然来自库（库里确实有那么多行）。
+     */
+    const counts: BackupCounts = {
+      fragments: deps.counts.fragments,
+      images: images.length,
+      documents: documents.length,
+    };
+
     const manifest = makeManifest({
       now,
       appVersion: deps.appVersion,
       schemaVersion: deps.schemaVersion(),
-      counts: deps.counts,
+      counts,
       imageNames: images.map((f) => f.name),
       documentNames: documents.map((f) => f.name),
     });
@@ -131,7 +156,7 @@ export async function createBackup(deps: BackupDeps): Promise<BackupResult> {
     if (out.exists) out.delete();
     out.create();
     await out.write(zip);
-    return { uri: out.uri, name, bytes: zip.byteLength, counts: deps.counts };
+    return { uri: out.uri, name, bytes: zip.byteLength, counts };
   } finally {
     try {
       work.delete();

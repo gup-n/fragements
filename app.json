@@ -8,9 +8,9 @@
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "splash": {
-      "backgroundColor": "#FBFBF9",
+      "backgroundColor": "#F4F5F9",
       "dark": {
-        "backgroundColor": "#121211"
+        "backgroundColor": "#17181B"
       }
     },
     "ios": {

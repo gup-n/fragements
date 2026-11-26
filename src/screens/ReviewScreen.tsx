@@ -69,6 +69,14 @@ interface Props {
    */
   focusTab?: ReviewTab;
   focusSignal?: number;
+  /**
+   * 这个信号是否已经被处理过（由 App 持有）。
+   *
+   * 本页在底栏切走时会被卸载，组件内的 ref 保不住「处理过哪一版」——
+   * 那样每次切回回顾页都会再把 tab 拉回小结，用户以为自己点错了。
+   */
+  focusSeen?: number;
+  onFocusHandled?: (signal: number) => void;
 }
 
 /** 三个 tab。导出是因为 App 要传 `focusTab`，不导出就得在那边再抄一份字面量 */
@@ -129,17 +137,23 @@ export function ReviewScreen({
   onLoadDay,
   focusTab,
   focusSignal,
+  focusSeen = 0,
+  onFocusHandled,
 }: Props) {
   const { c, styles } = useThemedStyles(makeStyles);
   const [tab, setTab] = useState<Tab>('todo');
   /*
    * 从提醒点进来时直接落到「小结」。放在这里而不是初始化值：
-   * 页面在底栏里常驻，从通知回来时它可能早就挂载过了。
+   * 页面在底栏里切走时会被卸载，从通知回来时它已经重新挂载过了。
+   *
+   * 「处理过哪一版」由 App 持有（`focusSeen`）：组件内的 ref 会随卸载丢失，
+   * 那样每次切回回顾页都会把 tab 拉回小结。
    */
   useEffect(() => {
-    if (!focusTab) return;
+    if (!focusTab || !focusSignal || focusSignal === focusSeen) return;
     setTab(focusTab);
-  }, [focusTab, focusSignal]);
+    onFocusHandled?.(focusSignal);
+  }, [focusTab, focusSignal, focusSeen, onFocusHandled]);
   const [todos, setTodos] = useState<Todo[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
   /** 被合并掉的待办。合并是隐藏不是删除，这里必须有入口，否则就是数据黑洞 */

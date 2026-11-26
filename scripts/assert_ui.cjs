@@ -473,7 +473,35 @@ test('分享一份都没存下去时，退回幂等键让下次能重来', () =>
   assert.ok(inbox.includes('prevAt: number'), '要记住消费前的键');
   assert.ok(inbox.includes('prevAt: last'), '返回时要带上它');
   assert.ok(inbox.includes('export async function rewindIncomingShare'), '要有一个退回去的入口');
-  assert.ok(app.includes('consumed === 0') && app.includes('rewindIncomingShare(inc.prevAt)'), '只在「一份都没成功」时退');
+  assert.ok(
+    app.includes('consumed === 0') && app.includes('rewindIncomingShare(inc.prevAt, inc.at)'),
+    '只在「一份都没成功」时退，并且带上本次的 at（退之前要确认键还停在这一次）',
+  );
+  assert.ok(
+    inbox.includes('current !== at') && inbox.includes('不要倒退'),
+    '退之前要确认键仍等于本次分享的 at：期间若已消费更新的分享，倒退会让它再进一遍',
+  );
+  /*
+   * 原生复制超过 12 秒还在跑时，不能当成「什么都没接住」：
+   * 那样用户会再分享一次，而这一份几秒后就落盘；而且一旦动了幂等键，
+   * 它以后也读不到。判据是 `pending` 分支存在、且这一支不动键。
+   */
+  assert.ok(inbox.includes('pending: boolean'), '要能告诉调用方「还在接收」');
+  assert.ok(
+    /if \(waitTimedOut\) \{[\s\S]*?pending: true/.test(inbox),
+    '超时时直接返回 pending，不许往下走去推进幂等键',
+  );
+  /*
+   * pending 分支必须在推进幂等键**之前**返回：位置判据比"有没有那句话"更可靠，
+   * 因为把 return 挪到 setSetting 之后照样能匹配到文字。
+   */
+  {
+    const setAt = inbox.indexOf('await repo.setSetting(LAST_KEY, String(at))');
+    const pendingAt = inbox.indexOf('if (waitTimedOut) {');
+    assert.ok(pendingAt > 0 && setAt > 0, '找不到 pending 分支或幂等键写入');
+    assert.ok(pendingAt < setAt, 'pending 分支要排在推进幂等键之前');
+  }
+  assert.ok(app.includes('share.pending') && app.includes('还在接收'), '界面要说「还在接收」而不是「没内容」');
   assert.ok(app.includes('consumed += 1') || app.includes('consumed += images.length'), '每成功一份要计数，否则分不清「全失败」和「部分成功」');
 });
 
@@ -687,12 +715,25 @@ test('首页冷启动不抢键盘，只有通知点进来才聚焦', () => {
   assert.ok(!timeline.includes('autoFocusedOnce'), '冷启动自动聚焦的开关要一起删干净');
   assert.ok(!/inputRef\.current\?\.focus\(\), 380\)/.test(timeline), '那个 380ms 后的聚焦不许回来');
   /*
-   * 判断「信号变没变」，不是「有没有值」：focusSignal 是只增的计数器，
-   * 用 `if (!focusSignal) return` 会让切回时间轴时每挂载一次弹一次键盘。
+   * 判据是「这一版信号**还没被处理过**」，不是「有没有值」：focusSignal 是只增的
+   * 计数器，用 `if (!focusSignal) return` 会让切回时间轴时每挂载一次弹一次键盘。
+   *
+   * 而且「处理过哪一版」**不能放在时间轴自己的 ref 里**：它在底栏切走时被卸载，
+   * ref 跟着丢，于是「点过一次通知 → 切到文档页 → 切回碎片」又会弹键盘。
+   * 复审实测过这条：所以 seen 状态放在 App，用 prop 传进来。
    */
-  assert.ok(timeline.includes('seenSignal'), '要记住上一次处理过的信号');
-  assert.ok(timeline.includes('focusSignal === seenSignal.current) return;'), '信号没变就不聚焦');
-  assert.ok(timeline.includes('const seenSignal = useRef(0)'), 'ref 初值必须是 0，冷启动那一次才不会被吞掉');
+  assert.ok(timeline.includes('focusSignal === focusSeen'), '信号没变就不聚焦');
+  assert.ok(!timeline.includes('const seenSignal = useRef('), 'seen 状态不能留在页面自己的 ref 里（切 tab 会丢）');
+  assert.ok(timeline.includes('onFocusHandled?.(focusSignal)'), '处理完要回报给 App');
+
+  const app = parseSource('App.tsx').getText();
+  assert.ok(app.includes('const [quickTapSeen, setQuickTapSeen]'), 'App 要持有「记一条」的已消费信号');
+  assert.ok(app.includes('focusSeen={quickTapSeen}'), '时间轴要拿到这一版已消费信号');
+  assert.ok(app.includes('const [reviewFocusSeen, setReviewFocusSeen]'), 'App 要持有「小结提醒」的已消费信号');
+  assert.ok(app.includes('focusSeen={reviewFocusSeen}'), '回顾页要拿到这一版已消费信号');
+
+  const review = parseSource('src/screens/ReviewScreen.tsx').getText();
+  assert.ok(review.includes('focusSignal === focusSeen'), '回顾页也要按「信号没变就不动」判断');
 });
 
 test('自己写的文档不说「原文件已不在」，也不摆灰掉的云解析', () => {
@@ -866,6 +907,46 @@ test('用户文字截断走统一实现，不裸 slice', () => {
       `${file} 里还有对用户文字裸 slice(0, N)`,
     );
   }
+});
+
+/*
+ * 冷启动的启动窗底色必须等于页面底色。
+ *
+ * 同一个颜色写在三处：`app.json` 的 splash、`plugins/withNoSplashAnimation.js`
+ * 的 PAGE_COLOR（写进 Android values/values-night）、`src/util/appearance.ts`
+ * 的两套 page。改色表漏一处时没有任何运行时报错，表现只是「打开的时候闪一下」。
+ */
+test('启动窗底色与页面底色一致（三处同源）', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const ROOT = path.resolve(__dirname, '..');
+  const appearanceText = fs.readFileSync(path.join(ROOT, 'src/util/appearance.ts'), 'utf8');
+  const plugin = fs.readFileSync(path.join(ROOT, 'plugins/withNoSplashAnimation.js'), 'utf8');
+  const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'));
+
+  // 四套色表按 LIGHT / DARK / INK_LIGHT / INK_DARK 的顺序声明
+  const pages = [...appearanceText.matchAll(/page:\s*'(#[0-9A-Fa-f]{6})'/g)].map((m) => m[1]);
+  assert(pages.length >= 2, `只找到 ${pages.length} 个 page 色，色表结构变了`);
+  const [lightPage, darkPage] = pages;
+
+  assert.strictEqual(
+    appJson.expo.splash.backgroundColor.toUpperCase(),
+    lightPage.toUpperCase(),
+    'app.json 的 splash 底色要等于浅色 page',
+  );
+  assert.strictEqual(
+    appJson.expo.splash.dark.backgroundColor.toUpperCase(),
+    darkPage.toUpperCase(),
+    'app.json 的深色 splash 底色要等于深色 page',
+  );
+  assert.ok(
+    plugin.includes(`const PAGE_COLOR = '${lightPage}'`),
+    `withNoSplashAnimation 的 PAGE_COLOR 要等于 ${lightPage}`,
+  );
+  assert.ok(
+    plugin.includes(`const PAGE_COLOR_DARK = '${darkPage}'`),
+    `withNoSplashAnimation 的 PAGE_COLOR_DARK 要等于 ${darkPage}`,
+  );
 });
 
 if (require.main === module) {

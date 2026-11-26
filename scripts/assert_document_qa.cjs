@@ -126,8 +126,9 @@ function hits(text, word) {
  * - `like`：按 document_id/ordinal 顺序返回（FTS 不可用时的降级）
  * `leak` 用来模拟「下层没有守白名单」的坏实现。
  */
-function makeRepo({ docs, chunks, mode = 'fts', leak = [] }) {
+function makeRepo({ docs, chunks, mode = 'fts', leak = [], failFor = [] }) {
   const calls = { search: [], list: [] };
+  const failing = new Set(failFor);
   return {
     calls,
     async listDocuments() {
@@ -139,6 +140,8 @@ function makeRepo({ docs, chunks, mode = 'fts', leak = [] }) {
       if (!documentIds.length) return [];
       const out = [];
       for (const id of documentIds) {
+        // 模拟某篇查询直接抛错：不能和「检索了但没命中」混为一谈
+        if (failing.has(id)) throw new Error('disk I/O error');
         let list = (chunks[id] ?? []).filter((c) => mode === 'like' || c.text.includes(query));
         list = list
           .slice()
@@ -154,6 +157,7 @@ function makeRepo({ docs, chunks, mode = 'fts', leak = [] }) {
     },
     async listDocumentChunks(documentId) {
       calls.list.push(documentId);
+      if (failing.has(documentId)) throw new Error('disk I/O error');
       return (chunks[documentId] ?? []).slice().sort((a, b) => a.ordinal - b.ordinal);
     },
   };
@@ -233,6 +237,36 @@ async function main() {
     assert.deepStrictEqual(documents.map((d) => d.id), [2]);
     assert.deepStrictEqual(problems, []);
   });
+
+  /*
+   * 检索抛错 ≠ 文档里没有相关内容。
+   *
+   * 复审发现的实际写法是 catch { hits = [] }：那篇文档于是和「确实没命中」
+   * 长得一模一样，一起进 emptyDocs，提示词写成「这几份文档里没有找到相关内容」，
+   * 模型于是笃定回答「文档里没提到」——而真相是这次根本没读成。
+   * 这条钉住两条路（精确 / 概括）都要把失败单独记在 failedDocs。
+   */
+  for (const strategy of ['precise', 'overview']) {
+    await ok(`检索抛错时单独记 failedDocs，不冒充「没有内容」（${strategy}）`, async () => {
+      const docs = [makeDoc(1, '能读.pdf'), makeDoc(2, '读不到.pdf')];
+      const chunks = {
+        1: [makeChunk(1, 0, '报销 流程：A 第一节')],
+        2: [makeChunk(2, 0, '报销 流程：B 第一节')],
+      };
+      const repo = makeRepo({ docs, chunks, failFor: [2] });
+      const question = strategy === 'overview' ? '这几份文档讲了什么' : '报销';
+      const plan = await planDocumentMaterials(docs, question, repo, 20_000);
+      assert.strictEqual(plan.strategy, strategy);
+      assert.deepStrictEqual(plan.failedDocs, ['读不到.pdf'], '失败的那篇要进 failedDocs');
+      assert.deepStrictEqual(plan.emptyDocs, [], '失败不能算「没有相关内容」');
+      const materials = buildDocumentMaterials(plan);
+      assert.ok(materials.includes('没能检索成功'), '提示词要说明是没读成');
+      assert.ok(
+        !/这几份文档里没有找到相关内容：.*读不到/.test(materials),
+        '失败的那篇不许写进「没有找到相关内容」',
+      );
+    });
+  }
 
   /* ---- 2. 非法范围必须报错，不能退化 ---- */
 

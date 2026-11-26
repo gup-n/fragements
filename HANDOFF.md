@@ -66,8 +66,8 @@
 - **CI 自检**：`scripts/check_ci.mjs` 逐条比对 `test` 链与 workflow；少一步就红。
 - **搜索续页**：`searchFragments(query, limit, offset)` 下推到 SQL；时间轴命中满时说
   「已显示 N 条」并给「继续加载」，按 id 去重接页。
-- 断言：`test:ask` 99 → 100、`test:ui` 47 → 49、`test:backup` 19 → 22（recycle 仍 38，但 CI 开始跑它）。
-  本地 `npm test` **494 项**全绿；`tsc --noUnusedLocals` 0 告警。
+- 断言：`test:ask` 99 → 100、`test:ui` 47 → 50、`test:backup` 19 → 23（recycle 仍 38，但 CI 开始跑它）。
+  本地 `npm test` **498 项**全绿；`tsc --noUnusedLocals` 0 告警。
 - **月总结删除进回收站**（用户 11-22 拍板）：`notes` 加 `deleted_at`（迁移 v18），
   `deleteNote` 改软删，`listNotes` / `findNote` / `upsertNote` 过滤已删；
   `listTrash` / `trashCount` / `restoreTrash` / `purgeRefs` / `purgeExpiredTrash` 扩到四种类型；
@@ -83,7 +83,7 @@
 **没有逐行读完每个页面的样式代码**，也没有改任何代码：
 
 - 实跑：`npm test` 全绿（488 项）、`tsc --noEmit --noUnusedLocals` 0 告警、
-  `build:web` 通过（4.73 MiB，产物已删）。
+  `build:web` 通过（4.74 MiB，产物已删）。
 - 结论与工作项写在 [2026-11-21 计划书](<docs/plans/2026-11-21-audit-and-roadmap.md>)：
   两条 P0（读库失败装成空库 / 恢复备份没有回退）、四条 P1（软删写闸门漏五条路径、
   会话保存失败无声、分享接收主线程复制且无上限、CI 漏跑 `test:recycle`），
@@ -619,17 +619,17 @@ v0.20.6 的完整备份、快速记录、分享接收和可靠性代码保留；
 | `npm run test:ask` | **100 项通过**（v0.33 回答版本 + v0.34 顶层数组/花括号噪声/保留项计数；v0.36 会话保存失败可见） |
 | `npm run test:reliability` | 88 项通过（既有真实控制流+内存桩） |
 | `npm run test:appearance` | 46 项通过 |
-| `npm run test:backup` | 22 项通过（v0.36 增两阶段换名与恢复点契约） |
+| `npm run test:backup` | 23 项通过（v0.36 增两阶段换名与恢复点契约；复审加 collect 不许按名过滤） |
 | `npm run test:reminder` | 13 项通过 |
 | `npm run test:paging` | 10 项通过 |
 | `npm run test:update` | **7 项通过**（v0.32：残包续传判据 + 「后台不算卡死」+ 两处源码卫生） |
 | `npm run test:recycle` | **38 项通过**（软删过滤逐条扫 SQL；v0.34 增「写也不能碰回收站的行」「迁移包事务」「恢复只补真恢复的那几条」；v0.35 增「全角折叠、标点不折叠、三处查重同源」） |
-| `npm run test:ui` | **49 项通过**（真实控件/菜单/样式、间距 token、导航预算及回调保留；v0.36 新增「读库失败停在错误页」「用户文字不裸 slice」） |
+| `npm run test:ui` | **50 项通过**（真实控件/菜单/样式、间距 token、导航预算及回调保留；v0.36 新增「读库失败停在错误页」「用户文字不裸 slice」） |
 | `npm run check:docs` | 通过；保留并同步源码行数地图和当前文案索引 |
-| `npm run build:web` | 通过，4.73 MiB；产物已删除，不供预览 |
+| `npm run build:web` | 通过，4.74 MiB；产物已删除，不供预览 |
 | `node scripts/prepare_pdf.mjs --check` | 通过；本轮未改PDF模板、协议或生成物 |
 
-当前已有494项回归保持通过（上表逐项相加）。此前的一次性Node内存SQLite实验仍只属于历史记录，本轮没有重跑，也不能代替手机SQLite驱动、真实文件或升级迁移验证。
+当前已有498项回归保持通过（上表逐项相加）。此前的一次性Node内存SQLite实验仍只属于历史记录，本轮没有重跑，也不能代替手机SQLite驱动、真实文件或升级迁移验证。
 
 **不能据此宣称通过的项目：** 真机布局/字体/配色、中文输入法、TalkBack与回焦、手势跟手感、原生WebView/PDF、覆盖安装、原生SQLite迁移及故障恢复、真实模型输出。源码与内存桩不等于原生端到端验收。
 
@@ -667,19 +667,19 @@ v0.20.6 的完整备份、快速记录、分享接收和可靠性代码保留；
 
 | 文件 | 行 | 当前职责 |
 |---|---|---|
-| `App.tsx` [打开](<App.tsx>) | 1041 | route state、两轴偏好落盘、底栏五页与键盘让位、记录草稿/待发图、数据/图片提交接线、分享接收（多文件）、两条通知的接线、返回与文档运行时 |
+| `App.tsx` [打开](<App.tsx>) | 1093 | route state、两轴偏好落盘、底栏五页与键盘让位、记录草稿/待发图、数据/图片提交接线、分享接收（多文件）、两条通知的接线、返回与文档运行时 |
 | `src/quickRecord.ts` | 141 | 通知栏常驻「记一条」：MIN 渠道 sticky 通知、点击回时间轴并聚焦输入框；冷启动那次靠 `getLastNotificationResponseAsync` 单独捞 |
-| `src/shareInbox.ts` | 205 | 读系统分享进来的内容：`files/incoming/` 那份 json + 文件列表，用时间戳做幂等键只消费一次（失败可退回 `prevAt`）；等原生 `copying` 占位收尾；`files[]` / 旧版单文件 / `skipped` 都认；每个文件各自判 mime / 扩展名 |
+| `src/shareInbox.ts` | 240 | 读系统分享进来的内容：`files/incoming/` 那份 json + 文件列表，用时间戳做幂等键只消费一次（失败可退回 `prevAt`）；等原生 `copying` 占位收尾；`files[]` / 旧版单文件 / `skipped` 都认；每个文件各自判 mime / 扩展名 |
 | `src/digestReminder.ts` | 215 | 月度小结提醒：DEFAULT 渠道、先要权限再落库、固定 id 排/撤那条通知、点通知落回顾页；冷启动那次单独捞 |
 | `src/util/digestReminder.ts` | 102 | 纯函数：`nextRemindAt`（最近一个 20:00）、`planDigestReminder`（keep/cancel/schedule）、提醒正文本 |
 | `src/util/notifyPerm.ts` | 41 | 通知权限只有一份：`ensureNotifyPermission` 当场要权限、`hasNotifyPermission` 只查不问（null = 查不出来），两个通知入口共用 |
-| `src/screens/TimelineScreen.tsx` [打开](<src/screens/TimelineScreen.tsx>) | 2070 | 日/月折叠、可见文字/OCR搜索、事项筛选、输入与外置附件、手势和详情入口 |
+| `src/screens/TimelineScreen.tsx` [打开](<src/screens/TimelineScreen.tsx>) | 2088 | 日/月折叠、可见文字/OCR搜索、事项筛选、输入与外置附件、手势和详情入口 |
 | `src/screens/AskScreen.tsx` [打开](<src/screens/AskScreen.tsx>) | 2141 | 问答聊天流、输入区、引用与文档范围、整理控制器接线；历史抽屉已搬成组件；v0.33 起回答可重新生成 / 改问题 / 切版本 |
 | `src/components/AskHistoryPanel.tsx` [打开](<src/components/AskHistoryPanel.tsx>) | 159 | 历史抽屉外壳：压暗层、页头、分组、空屏、滚动容器；状态全在页面，自己只读 props |
 | `src/components/AskHistoryRow.tsx` [打开](<src/components/AskHistoryRow.tsx>) | 116 | 历史会话一行：标题、时间与轮数、状态徽标、那句预览、「⋯」；不持有状态，点击全部上抛 |
 | `src/components/TurnAnswer.tsx` [打开](<src/components/TurnAnswer.tsx>) | 327 | 一条回答：正文（可点引用小标）+ 引用来源 + 网页来源 + 版本操作行；`makeTurnStyles` 由问页 spread 复用 |
 | `src/util/askText.ts` [打开](<src/util/askText.ts>) | 71 | 引用编号排序、历史预览、读了多少（coverageLine）；纯函数，无状态 |
-| `src/screens/ReviewScreen.tsx` [打开](<src/screens/ReviewScreen.tsx>) | 822 | 待办/日历/小结三个tab（可由 `focusTab` 指定落在哪个），日历为42格月历与当天明细，作为底栏一页时不画返回 |
+| `src/screens/ReviewScreen.tsx` [打开](<src/screens/ReviewScreen.tsx>) | 836 | 待办/日历/小结三个tab（可由 `focusTab` 指定落在哪个），日历为42格月历与当天明细，作为底栏一页时不画返回 |
 | `src/screens/DocsScreen.tsx` [打开](<src/screens/DocsScreen.tsx>) | 1688 | 原件导入、搜索/多选、任务状态、逐次云授权、删除确认与阅读入口 |
 | `src/screens/SettingsScreen.tsx` [打开](<src/screens/SettingsScreen.tsx>) | 1820 | 四模块四子页、两轴外观、配置、文字迁出/导入、索引与更新、通知组两个开关 |
 | `src/theme.tsx` [打开](<src/theme.tsx>) | 117 | 动态ThemeProvider、useTheme/useThemedStyles与系统减少动效 |
@@ -701,9 +701,9 @@ v0.20.6 的完整备份、快速记录、分享接收和可靠性代码保留；
 | 文件 | 行 | 当前职责 |
 |---|---|---|
 | `src/db/types.ts` [打开](<src/db/types.ts>) | 517 | 两端Repo唯一接口、原子草稿输入/回执等共享契约 |
-| `src/db/repo.native.ts` [打开](<src/db/repo.native.ts>) | 2418 | SQLite、18段历史迁移（含软删/标签/提案/小结回收站）、FTS投影、记录/图片与草稿原子提交 |
-| `src/db/repo.web.ts` [打开](<src/db/repo.web.ts>) | 1354 | localStorage平台实现与回滚边界；不证明原生迁移通过 |
-| `src/db/backup.ts` | 526 | 完整备份的文件层：`VACUUM INTO` 快照 → 库 + 配图 + 文档原件打 zip；恢复走 `.new`/`.old` 两阶段换名，失败回退，启动兜底；恢复点列表与恢复 |
+| `src/db/repo.native.ts` [打开](<src/db/repo.native.ts>) | 2427 | SQLite、18段历史迁移（含软删/标签/提案/小结回收站）、FTS投影、记录/图片与草稿原子提交 |
+| `src/db/repo.web.ts` [打开](<src/db/repo.web.ts>) | 1355 | localStorage平台实现与回滚边界；不证明原生迁移通过 |
+| `src/db/backup.ts` | 551 | 完整备份的文件层：`VACUUM INTO` 快照 → 库 + 配图 + 文档原件打 zip；恢复走 `.new`/`.old` 两阶段换名，失败回退，启动兜底；恢复点列表与恢复 |
 | `src/db/repo.ts` [打开](<src/db/repo.ts>) | 7 | 平台分流入口 |
 | `src/db/draftCommit.ts` [打开](<src/db/draftCommit.ts>) | 135 | 输入/凭据验证、稳定key、共享提交项处理，平台事务内调用 |
 | `src/db/importMd.ts` [打开](<src/db/importMd.ts>) | 187 | 系统选文件、预览、完整分钟判重、串行单条原子导入与部分失败说明 |
@@ -726,7 +726,7 @@ v0.20.6 的完整备份、快速记录、分享接收和可靠性代码保留；
 | `src/ai/knowledge.ts` [打开](<src/ai/knowledge.ts>) | 430 | fragments/session材料、docs/todos/note输出、预算、改稿与身份/授权对账 |
 | `src/ai/qa.ts` [打开](<src/ai/qa.ts>) | 764 | 记录问答、按需检索与预算、联网、真实引用和历史快照 |
 | `src/ai/variants.ts` [打开](<src/ai/variants.ts>) | 137 | 回答版本：追加/切换/上限、问题随版本走、旧字段镜像（兼容旧版 APK 与 qa.ts） |
-| `src/ai/documentRetrieval.ts` [打开](<src/ai/documentRetrieval.ts>) | 531 | 限定文档检索、公平装填、内容版本与D引用快照 |
+| `src/ai/documentRetrieval.ts` [打开](<src/ai/documentRetrieval.ts>) | 569 | 限定文档检索、公平装填、内容版本与D引用快照；失败文档与空文档分开记 |
 | `src/ai/summarize.ts` [打开](<src/ai/summarize.ts>) | 311 | 月总结材料与提示词，按日事件表/重要进展 |
 | `src/ai/search.ts` [打开](<src/ai/search.ts>) | 192 | 官方工具搜索、退避与结果兜底 |
 | `src/ai/fetchPage.ts` [打开](<src/ai/fetchPage.ts>) | 144 | 用户打开联网并发送链接后的页面读取 |
@@ -753,7 +753,7 @@ v0.20.6 的完整备份、快速记录、分享接收和可靠性代码保留；
 |---|---|---|
 | `src/documents/importLocal.ts` [打开](<src/documents/importLocal.ts>) | 55 | 本地文件入库的唯一顺序：先落原文件→再写记录→失败删原件；选择器与系统分享共用 |
 | `src/documents/formats.ts` [打开](<src/documents/formats.ts>) | 128 | 本机格式、容量、能问判据和真实定位标签 |
-| `src/documents/jobs.ts` [打开](<src/documents/jobs.ts>) | 514 | 应用级本地/云准备任务，每文档互斥、取消与版本写回 |
+| `src/documents/jobs.ts` [打开](<src/documents/jobs.ts>) | 534 | 应用级本地/云准备任务，每文档互斥、取消与版本写回 |
 | `src/documents/readers/DocumentReader.tsx` [打开](<src/documents/readers/DocumentReader.tsx>) | 80 | 只读分派，嵌入时不再外包滚动容器 |
 | `src/documents/readers/readerAvailability.ts` [打开](<src/documents/readers/readerAvailability.ts>) | 18 | original/snapshot/unavailable纯判据，不依赖能问索引状态 |
 | `src/documents/readers/extract.ts` [打开](<src/documents/readers/extract.ts>) | 164 | 本地提取分派，完整正文/切片/定位 |
@@ -849,19 +849,19 @@ v0.20.6 的完整备份、快速记录、分享接收和可靠性代码保留；
 | 文件 | 行 | 当前职责 |
 |---|---|---|
 | `scripts/assert_md.cjs` [打开](<scripts/assert_md.cjs>) | 303 | 原有Markdown往返断言 |
-| `scripts/assert_backup.cjs` | 277 | 完整备份的 22 项断言：命名、清单、四种拒绝、路径穿越过滤、SQLite 头、体积上限、两阶段换名与恢复点源码契约 |
-| `scripts/assert_document_qa.cjs` [打开](<scripts/assert_document_qa.cjs>) | 508 | 限定文档问答/预算/引用 |
-| `scripts/assert_document_jobs.cjs` [打开](<scripts/assert_document_jobs.cjs>) | 576 | 文档任务控制流 |
+| `scripts/assert_backup.cjs` | 300 | 完整备份的 23 项断言：命名、清单、四种拒绝、路径穿越过滤、SQLite 头、体积上限、两阶段换名与恢复点源码契约 |
+| `scripts/assert_document_qa.cjs` [打开](<scripts/assert_document_qa.cjs>) | 542 | 限定文档问答/预算/引用；复审加「检索抛错 ≠ 没有内容」两条 |
+| `scripts/assert_document_jobs.cjs` [打开](<scripts/assert_document_jobs.cjs>) | 582 | 文档任务控制流 |
 | `scripts/assert_readers.cjs` [打开](<scripts/assert_readers.cjs>) | 730 | 读取/切片/表格/协议等纯逻辑 |
 | `scripts/assert_todos.cjs` [打开](<scripts/assert_todos.cjs>) | 392 | 父子待办和月总结规则 |
 | `scripts/assert_ask.cjs` [打开](<scripts/assert_ask.cjs>) | 970 | 100项：问页意图、草稿与输出兼容、抽屉契约；v0.33 起含回答版本（追加/切换/上限/上下文） |
 | `scripts/assert_reliability.cjs` [打开](<scripts/assert_reliability.cjs>) | 1884 | 真实模块+内存桩的故障、授权、迁出/恢复和控制流回归 |
 | `scripts/assert_appearance.cjs` [打开](<scripts/assert_appearance.cjs>) | 447 | 两轴外观、真实对比度、PDF与阅读器契约 |
-| `scripts/assert_ui.cjs` [打开](<scripts/assert_ui.cjs>) | 877 | 49项纯内存UI布局/控件回归：语义字号、窄屏底栏、间距 token、空屏与分享契约，非真机视觉验收 |
-| `scripts/assert_reminder.cjs` [打开](<scripts/assert_reminder.cjs>) | 227 | 13项：提醒时刻、不重排、3天冷却、账清就撤、正文与权限失配口径，外加「用 createSuite 的脚本必须设退出码」的卫生检查 |
+| `scripts/assert_ui.cjs` [打开](<scripts/assert_ui.cjs>) | 958 | 50项纯内存UI布局/控件回归：语义字号、窄屏底栏、间距 token、空屏与分享契约，非真机视觉验收 |
+| `scripts/assert_reminder.cjs` [打开](<scripts/assert_reminder.cjs>) | 234 | 13项：提醒时刻、不重排、3天冷却、账清就撤、正文与权限失配口径，外加「用 createSuite 的脚本必须设退出码」的卫生检查 |
 | `scripts/assert_paging.cjs` [打开](<scripts/assert_paging.cjs>) | 162 | 10项：页大小、去重接页、剩余条数、SQL 的 localtime 口径、四处不再依赖全量数组、筛选只覆盖已加载、搜索两路合并 |
 | `scripts/assert_update.cjs` [打开](<scripts/assert_update.cjs>) | 121 | 7项：残包续传的四个判据（版本/源/大小/已下全）、切后台不算卡死、百分比、以及「下载不许退回一次性任务」「面板卸载不许删残包」两条源码卫生 |
-| `scripts/assert_recycle.cjs` | 633 | 38项：逐条扫 SQL 的软删过滤（含 notes）、八条写路径不碰回收站、迁移与版本号同事务、恢复只补真恢复的行、标签查重同源 |
+| `scripts/assert_recycle.cjs` | 638 | 38项：逐条扫 SQL 的软删过滤（含 notes）、八条写路径不碰回收站、迁移与版本号同事务、恢复只补真恢复的行、标签查重同源 |
 | `scripts/test_loader.cjs` [打开](<scripts/test_loader.cjs>) | 305 | 测试用内存编译/依赖桩/AST抽取，不加载真实数据库或网络 |
 | `src/util/windows.ts` | 16 | 列表窗口与搜索上限的唯一常量：`NOTES_WINDOW` / `SEARCH_LIMIT` / `DOC_SEARCH_LIMIT` |
 | `scripts/check_ci.mjs` | 39 | `package.json` 的 test 链与 Android workflow 的 `npm run` 步骤逐条比对；少跑一步就红 |

@@ -158,6 +158,17 @@ interface Props {
    */
   focusSignal?: number;
   /**
+   * 这个信号是否已经被处理过。**由 App 持有**，不放在本组件里。
+   *
+   * 本组件在底栏切走时会被卸载（`App` 里 `route === 'timeline' && <TimelineScreen …>`），
+   * 组件内的 ref 会跟着丢：点过一次通知（信号变 1）→ 切到文档页 → 切回碎片，
+   * 新挂载的 ref 从初值重新开始，于是又弹一次键盘 —— 正是 v0.30 要修的行为。
+   * 放在 App 里，卸载与切换都不会重置它。
+   */
+  focusSeen?: number;
+  /** 处理完一次通知聚焦后回报，让 App 记住「这一版信号已经用掉了」 */
+  onFocusHandled?: (signal: number) => void;
+  /**
    * 库里一共多少条碎片（v0.26）。
    *
    * `fragments` 从这一版起只是**已加载的一窗**，不是全部；「还有多少更早的」
@@ -202,6 +213,8 @@ export function TimelineScreen({
   onDeleteNote,
   onOpenAsk,
   focusSignal,
+  focusSeen = 0,
+  onFocusHandled,
   total = 0,
   loadingOlder = false,
   todayChars = 0,
@@ -317,20 +330,25 @@ export function TimelineScreen({
   /*
    * 通知栏「记一条」点进来才聚焦 —— 那是唯一一路「用户明确是为了打字」的进入方式。
    *
-   * 判断的是**这一版信号有没有变过**，不是「有没有值」：`focusSignal` 是个只增的计数器，
-   * 点过一次之后它就不为 0 了，用 `if (!focusSignal) return` 会在切回时间轴时
-   * 每挂载一次就弹一次键盘 —— 那正是这一版要去掉的行为。
-   * ref 初值给 0 而不是当前值：冷启动就是从这个通知点进来的（`watchQuickRecord`
-   * 在挂载后才补上冷启动那一次），初值等于当前值会把这一次吞掉。
+   * 判据是「这一版信号**还没被处理过**」，不是「有没有值」：`focusSignal` 是只增的
+   * 计数器，点过一次之后它就不为 0 了，用 `if (!focusSignal) return` 会在切回
+   * 时间轴时每挂载一次就弹一次键盘 —— 那正是 v0.30 要修的行为。
+   *
+   * **「处理过哪一版」放在 App 里（`focusSeen`），不放本组件的 ref。**
+   * 本组件在底栏切走时会被卸载，组件内的 ref 跟着丢：点过一次通知（信号 1）
+   * → 切到文档页 → 切回碎片，新挂载的 ref 从初值重新开始，于是又弹一次键盘。
+   * 交给 App 持有，卸载与切换都不会重置它。
+   *
+   * 冷启动那次为什么不丢：`watchQuickRecord` 在 App 里注册，补捞冷启动点击是
+   * 异步的；等它把信号推到 1 时 `focusSeen` 还是 0，这里就会聚焦一次并回报 1。
    */
-  const seenSignal = useRef(0);
   useEffect(() => {
-    if (!focusSignal || focusSignal === seenSignal.current) return;
-    seenSignal.current = focusSignal;
+    if (!focusSignal || focusSignal === focusSeen) return;
     if (fullEdit) setFullEdit(false);
     const timer = setTimeout(() => inputRef.current?.focus(), 120);
+    onFocusHandled?.(focusSignal);
     return () => clearTimeout(timer);
-  }, [focusSignal, fullEdit]);
+  }, [focusSignal, focusSeen, fullEdit, onFocusHandled]);
 
   // 长文记录是覆盖层而非 Modal，安卓返回键得自己处理，否则直接退出 App。
   // 顺序是「先关最上面那层」：确认弹层压在长文编辑之上。

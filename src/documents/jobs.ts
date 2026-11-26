@@ -456,6 +456,26 @@ async function writeIfCurrent(entry: Entry, content: DocumentContentInput): Prom
       message: '正文已经变过，这次结果已作废',
       finishedAt: Date.now(),
     });
+    /*
+     * 跟着把 `parsing` 收掉。
+     *
+     * `execute()` 开头把文档写成 `parsing`，而这里一返回 false，runLocal/runCloud
+     * 就直接 return 了 —— 库里的文档于是永远停在 `parsing`：
+     * `isDocumentReady` 为 false（列表显示「正在准备」，不能读也不能问），
+     * 只能等下次重启被 `reconcileInterrupted` 改成失败才能再操作。
+     * 用户看到任务条写着「已作废」，文档却卡住，两者对不上。
+     *
+     * 只在**现在还停在 parsing** 时还原：另一种作废原因是别人刚写入了新正文，
+     * 那种情况下状态已经由那个人改成 done，这里盖回去就是把新状态改坏。
+     */
+    try {
+      const now = await repo.findDocument(id);
+      if (now && now.state === 'parsing') {
+        await repo.updateDocument(id, { state: entry.prevState, error: '这次的结果已作废，可以重新准备' });
+      }
+    } catch {
+      /* 读/写不进去也不能让任务卡在异常里；下次启动的逐条对账会兜住 */
+    }
     return false;
   }
   return true;

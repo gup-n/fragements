@@ -258,6 +258,29 @@ check('启动先收拾恢复中间件，迁移失败能退回 .old', () => {
   assert(init.includes('cleanupRestoreLeftovers()'), '成功之后要清掉 .old/.new');
 });
 
+check('打包用的 collect 不许按文件名过滤（v0.36 曾因此把图片与原件全丢掉）', () => {
+  /*
+   * 回归现场：v0.36 第二批为「恢复点」加了 `^pre-(restore|migrate)-.*\.db$`，
+   * 却加在了共用的 collect 上 —— 而它另外两个调用方收的是
+   * fragment-images/（`f1699…-ab12cd.jpg`）和 documents/（`手册.pdf`），
+   * 一个都过不了那个正则。备份包里只剩数据库，成功提示却照旧按库里的
+   * 行数报「N 张图 · M 份文档」，用户换机恢复时才会发现图没了。
+   *
+   * 这里钉住两件事：collect 不收任何名字前缀条件；它确实被用来收图片与原件。
+   */
+  const src = fs.readFileSync(path.join(root, 'src/db/backup.ts'), 'utf8');
+  const at = src.indexOf('async function collect(');
+  assert(at > 0, '找不到 collect');
+  const body = src.slice(at, src.indexOf('\n}', at));
+  assert(!/pre-\(restore\|migrate\)|startsWith\('pre-|\.endsWith\('\.db'\)/.test(body),
+    'collect 不许按文件名过滤 —— 图片与文档原件都不是 .db');
+  assert(src.includes("collect(new Directory(Paths.document, IMG_DIR))"), '图片目录要真的进包');
+  assert(src.includes("collect(new Directory(Paths.document, DOC_DIR))"), '文档原件目录要真的进包');
+  // 恢复点列表走它自己的入口，不复用 collect
+  assert(!/collect\(new Directory\(Paths\.document, SAFETY_DIR\)\)/.test(src),
+    '恢复点用 listSafetyCopies，别借 collect');
+});
+
 check('设置页能列出恢复点并二次确认', () => {
   const src = fs.readFileSync(path.join(root, 'src/screens/SettingsScreen.tsx'), 'utf8');
   assert(src.includes('repo.listSafetyCopies()'), '要读恢复点列表');

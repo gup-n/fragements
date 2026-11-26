@@ -582,7 +582,8 @@ export const repo: Repo = {
         if (i >= 0) {
           const path = f.images[i].path;
           f.images.splice(i, 1);
-          f.content = removeImageToken(f.content, imageId);
+          // 与 native 同口径：回收站里的碎片不改正文（详情页可能停在删除之前那一版）
+          if (!isTrashed(d, 'fragment', f.id)) f.content = removeImageToken(f.content, imageId);
           return path;
         }
       }

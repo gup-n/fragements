@@ -1442,10 +1442,19 @@ export const repo: Repo = {
       );
       if (!mine) return;
       /* trash:ok 按 id 读，删一张图要顺带把正文里的图片占位符去掉 */
-      const fragment = d.getFirstSync<{ content: string }>('SELECT content FROM fragments WHERE id = ?', [mine.fragment_id]);
+      const fragment = d.getFirstSync<{ content: string; deleted_at: number | null }>(
+        'SELECT content, deleted_at FROM fragments WHERE id = ?', [mine.fragment_id],
+      );
       d.runSync('DELETE FROM fragment_images WHERE id = ?', [imageId]);
-      if (fragment) d.runSync('UPDATE fragments SET content = ? WHERE id = ?', [removeImageToken(fragment.content, imageId), mine.fragment_id]);
-      reindexFragment(d, mine.fragment_id);
+      /*
+       * 回收站里的碎片不再改正文、也不重建索引：详情页可能停在删除之前的那一版上，
+       * 而 `reindexFragment` 会给已删碎片插回一条 FTS 行（`indexed > total`，
+       * 每次启动白重建一遍全量索引）。图行照样删 —— 它本来就要被删掉。
+       */
+      if (fragment && fragment.deleted_at === null) {
+        d.runSync('UPDATE fragments SET content = ? WHERE id = ?', [removeImageToken(fragment.content, imageId), mine.fragment_id]);
+        reindexFragment(d, mine.fragment_id);
+      }
       path = mine.path;
     });
     return path;

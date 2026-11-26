@@ -18,10 +18,14 @@ const fs = require('fs');
 const path = require('path');
 const { withAndroidColors, withAndroidStyles, withDangerousMod } = require('expo/config-plugins');
 
-/** 必须与 src/theme.tsx 的 LIGHT.page 一致，否则启动窗和页面色之间会出现一道色差 */
-const PAGE_COLOR = '#FBFBF9';
-/** 同上，对应 DARK.page。写进 values-night，系统深色时自动生效 */
-const PAGE_COLOR_DARK = '#121211';
+/**
+ * 必须与 src/util/appearance.ts 的 LIGHT_PALETTE.page 一致，否则启动窗撤掉的
+ * 那一瞬间会露出一道可见色差（Android 12+ 最明显）。这两个值由 `assert_ui`
+ * 的源码断言钉住 —— 改色表时必须一起改。
+ */
+const PAGE_COLOR = '#F4F5F9';
+/** 同上，对应 DARK_PALETTE.page。写进 values-night，系统深色时自动生效 */
+const PAGE_COLOR_DARK = '#17181B';
 
 /** API 31+ 的启动窗图标：透明形状，等于「不显示图标」 */
 const SPLASH_BLANK_DRAWABLE = `<?xml version="1.0" encoding="utf-8"?>

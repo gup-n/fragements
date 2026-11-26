@@ -338,6 +338,14 @@ function Shell({ booted }: { booted: boolean }) {
    * 递增而不是布尔：页面已经在时间轴时不会重新挂载，只有变值才能再触发一次聚焦。
    */
   const [quickTap, setQuickTap] = useState(0);
+  /**
+   * 已经被时间轴处理过的那一版信号。
+   *
+   * **必须由这一层持有。** 时间轴在底栏切走时会被卸载，它内部的 ref 会跟着丢 ——
+   * 把「处理过哪一版」记在组件里的话，「点过一次通知 → 切到文档页 → 切回碎片」
+   * 会再弹一次键盘（v0.30 要修的正是这个）。
+   */
+  const [quickTapSeen, setQuickTapSeen] = useState(0);
 
   /*
    * 通知栏入口的启动两件事：
@@ -345,7 +353,7 @@ function Shell({ booted }: { booted: boolean }) {
    * 2. 挂点击监听 —— 包括冷启动那一次（见 quickRecord 里为什么要单独捞）。
    */
   useEffect(() => {
-    if (isWeb) return;
+    if (isWeb || !booted) return;
     let alive = true;
     void isQuickRecordEnabled().then((on) => {
       if (on && alive) void showQuickRecord();
@@ -358,7 +366,7 @@ function Shell({ booted }: { booted: boolean }) {
       alive = false;
       stop();
     };
-  }, []);
+  }, [booted]);
 
   /**
    * 提醒点进来时，回顾页要落在「小结」而不是「待办」。
@@ -367,6 +375,8 @@ function Shell({ booted }: { booted: boolean }) {
    * 带一个自增信号：回顾页常驻在底栏里，只传 tab 的话值没变、effect 不会重跑。
    */
   const [reviewFocus, setReviewFocus] = useState<{ tab: ReviewTab; signal: number } | null>(null);
+  /** 回顾页已经处理过的那一版信号。同样必须由这一层持有：页面切走就卸载了 */
+  const [reviewFocusSeen, setReviewFocusSeen] = useState(0);
   const reviewFocusSeq = useRef(0);
 
   /*
@@ -389,9 +399,11 @@ function Shell({ booted }: { booted: boolean }) {
    * 而且「一打开就被弹窗拦住」的观感很差。3 秒足够让用户先看到自己的内容。
    *
    * 三重静默：关掉了自动检查、节流窗口内、检查失败 —— 都不该有任何提示。
+   * 也等 `booted`：`getAutoCheck` 要读设置，不能抢在 `repo.init()` 之前开库
+   * （理由同上面的草稿恢复）。
    */
   useEffect(() => {
-    if (isWeb) return;
+    if (isWeb || !booted) return;
     let alive = true;
     const timer = setTimeout(async () => {
       try {
@@ -407,7 +419,7 @@ function Shell({ booted }: { booted: boolean }) {
       alive = false;
       clearTimeout(timer);
     };
-  }, []);
+  }, [booted]);
 
   const reloadGeneration = useRef(0);
   const reload = useCallback(async () => {
@@ -509,8 +521,15 @@ function Shell({ booted }: { booted: boolean }) {
    * 只落文字，不落待发图片：图片是选择器的缓存 URI，重启后可能已经失效，
    * 恢复一半比不恢复更糟。保存前把 `![](img:...)` 标记全部剥掉 ——
    * 那些标记指向的图片没有一起恢复，留着就是坏引用。
+   *
+   * **要等 `booted`。** `Shell` 是 `App` 的子组件，子组件的 effect 先于父组件跑：
+   * 不挡住的话，这里第一次 `repo.getSetting` 会在 `repo.init()`（以及
+   * `recoverInterruptedRestore()`）之前打开库。上次恢复被打断时正是
+   * 「主库不在、`.old` 还在」的状态 —— 抢先把库打开，恢复就在一个已打开的
+   * 句柄上删/换文件，_db 指向被删掉的文件，本次会话读到空库、写入落空。
    */
   useEffect(() => {
+    if (!booted) return;
     let alive = true;
     (async () => {
       try {
@@ -526,7 +545,7 @@ function Shell({ booted }: { booted: boolean }) {
       }
     })();
     return () => { alive = false; };
-  }, []);
+  }, [booted]);
 
   useEffect(() => {
     if (!draftLoaded.current) return;
@@ -691,7 +710,12 @@ function Shell({ booted }: { booted: boolean }) {
    * 所以必须靠 AppState 变化去捞 —— 只看启动会漏掉绝大多数分享。
    */
   useEffect(() => {
-    if (isWeb || !ready) return;
+    /*
+     * 首屏没读出来（`loadError`）时也不消费分享：界面停在错误页，
+     * 这里把内容存进去也没人能看见提示，用户会以为这次分享没接住，
+     * 而文件已经被删掉（`dropIncomingFile`）。等重试成功再说。
+     */
+    if (isWeb || !ready || loadError) return;
     let alive = true;
 
     const take = async () => {
@@ -707,6 +731,16 @@ function Shell({ booted }: { booted: boolean }) {
       try {
         const share = await takeIncomingShare();
         if (!share || !alive) return;
+        /*
+         * 原生还在复制（等满 12 秒）：**什么都不做也不动幂等键**。
+         * 这次如果当成「没内容」，用户会以为丢了再分享一次，而这一份
+         * 过几秒就落盘了；幂等键动了它以后也读不到。
+         * 下一次回到前台会接着等同一个 at。
+         */
+        if (share.pending) {
+          setWriteNotice('分享的内容还在接收，稍等一下会自动出现');
+          return;
+        }
         // 留一份给 catch：失败且一份都没存下去时要拿它退幂等键
         inc = share;
 
@@ -780,7 +814,7 @@ function Shell({ booted }: { booted: boolean }) {
         setWriteNotice(notices.join('；'));
       } catch (e) {
         // 一份都没存进去 = 这次分享整体丢了，退回幂等键让下次启动重来
-        if (inc && consumed === 0) await rewindIncomingShare(inc.prevAt);
+        if (inc && consumed === 0) await rewindIncomingShare(inc.prevAt, inc.at);
         if (alive) {
           setWriteNotice(e instanceof Error ? `没接住这次分享：${e.message}` : '没接住这次分享');
         }
@@ -795,16 +829,30 @@ function Shell({ booted }: { booted: boolean }) {
       alive = false;
       sub.remove();
     };
-  }, [ready, handleAdd]);
+  }, [ready, loadError, handleAdd]);
 
-  /** 详情页删掉一张图：数据库那行先删，再删文件（顺序反了会留下指向空文件的图） */
+  /**
+   * 写操作之后的刷新。**刷新失败不许把已经提交的写说成失败。**
+   *
+   * `reload()` 会抛（首屏靠它停在错误页），但写操作走完再抛出去，界面
+   * 会显示「删除失败」而记录其实已经删了 —— 用户会再删一次，或者以为没删掉。
+   * 所以这里吞掉异常，改用提示条说「已保存，列表暂未刷新」。
+   */
+  const refreshAfterWrite = useCallback(async (notice: string) => {
+    try {
+      await reload();
+    } catch {
+      setWriteNotice(notice);
+    }
+  }, [reload]);
+
   const handleRemoveImage = useCallback(
     async (imageId: number) => {
       const path = await repo.deleteFragmentImage(imageId);
       await removeFragmentImage(path);
-      await reload();
+      await refreshAfterWrite('图片已删除，列表暂未刷新；重新进入这条记录可确认');
     },
-    [reload],
+    [refreshAfterWrite],
   );
 
   /**
@@ -816,10 +864,10 @@ function Shell({ booted }: { booted: boolean }) {
   const handleDuplicate = useCallback(
     async (fragment: Fragment) => {
       const id = await duplicateFragment(fragment);
-      await reload();
+      await refreshAfterWrite('已复制一条，列表暂未刷新');
       return id;
     },
-    [reload],
+    [refreshAfterWrite],
   );
 
   /** 详情页里的「重新解析」：同一张图再读一遍 */
@@ -835,9 +883,9 @@ function Shell({ booted }: { booted: boolean }) {
   const handleEdit = useCallback(
     async (id: number, text: string) => {
       await repo.updateFragmentContent(id, text);
-      await reload();
+      await refreshAfterWrite('改动已保存，列表暂未刷新');
     },
-    [reload],
+    [refreshAfterWrite],
   );
 
   const handleDelete = useCallback(
@@ -849,17 +897,17 @@ function Shell({ booted }: { booted: boolean }) {
        */
       const paths = await repo.deleteFragment(id);
       for (const path of paths) await removeFragmentImage(path);
-      await reload();
+      await refreshAfterWrite('已移到回收站，列表暂未刷新');
     },
-    [reload],
+    [refreshAfterWrite],
   );
 
   const handleDeleteNote = useCallback(
     async (id: number) => {
       await repo.deleteNote(id);
-      await reload();
+      await refreshAfterWrite('小结已移到回收站，列表暂未刷新');
     },
-    [reload],
+    [refreshAfterWrite],
   );
 
 
@@ -926,6 +974,8 @@ function Shell({ booted }: { booted: boolean }) {
                       setRoute('ask');
                     }}
                     focusSignal={quickTap}
+                    focusSeen={quickTapSeen}
+                    onFocusHandled={setQuickTapSeen}
                     total={fragmentTotal}
                     loadingOlder={loadingOlder}
                     todayChars={today?.chars ?? 0}
@@ -954,6 +1004,8 @@ function Shell({ booted }: { booted: boolean }) {
                     onOpenSettings={() => setRoute('settings')}
                     focusTab={reviewFocus?.tab}
                     focusSignal={reviewFocus?.signal}
+                    focusSeen={reviewFocusSeen}
+                    onFocusHandled={setReviewFocusSeen}
                   />
                 )}
                 {route === 'docs' && (

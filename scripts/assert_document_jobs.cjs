@@ -338,6 +338,12 @@ async function main() {
     eq(repo.docs.get(3).bodyMd, '', '版本对不上就不许覆盖正文');
     eq(repo.docs.get(3).contentRevision, 7, '版本不能被这次写回改掉');
     eq(jobs.getDocumentJob(3).phase, 'failed', '任务要如实报告这次白跑了');
+    /*
+     * 作废之后不能留在 parsing：execute() 开头把它改成了 parsing，
+     * 而写回失败如果直接 return，库里就永远停在「正在准备」——
+     * 不能读也不能问，只能等下次重启。复审发现的这条。
+     */
+    eq(repo.docs.get(3).state, 'stored', '作废后要把状态还原，不能卡在 parsing');
   });
 
   /* 4. 取消后不再写库 + 状态还原 ------------------------------------- */

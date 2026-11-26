@@ -161,10 +161,17 @@ test('数据一变就对一次，点通知落到回顾页', () => {
   );
   const review = read('src/screens/ReviewScreen.tsx');
   assert.ok(review.includes('focusTab?: ReviewTab'), '回顾页要接得住这个 tab');
+  /*
+   * 接住了要真的切过去（只声明 props 不切 tab 等于没接）。
+   * 判据从「有 focusTab 就 setTab」收紧成「这一版信号还没被处理过才 setTab」，
+   * 并且处理完要回报给 App —— 本页在底栏切走时会被卸载，把「处理过哪一版」
+   * 记在页面自己身上，切回来就会又跳一次小结。
+   */
   assert.ok(
-    /if \(!focusTab\) return;\s*setTab\(focusTab\);/.test(review),
-    '接住了要真的切过去（只声明 props 不切 tab 等于没接）',
+    /if \(!focusTab \|\| !focusSignal \|\| focusSignal === focusSeen\) return;\s*setTab\(focusTab\);/.test(review),
+    '接住了要真的切过去，并且只对没处理过的那一版信号生效',
   );
+  assert.ok(review.includes('onFocusHandled?.(focusSignal)'), '切完要回报给 App');
   const watcher = read('src/digestReminder.ts');
   assert.ok(watcher.includes('getLastNotificationResponseAsync'), '冷启动那一次点击要单独捞');
 });

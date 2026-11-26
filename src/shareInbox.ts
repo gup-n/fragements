@@ -51,6 +51,14 @@ export interface IncomingShare {
   files: IncomingFile[];
   /** 因为太大/太多/复制失败被跳过的条目。界面要说出来，不能静默少几项 */
   skipped: { name: string; reason: string }[];
+  /**
+   * 原生复制还没收尾（占位仍在 / 超时放弃）。
+   *
+   * 界面要说「还在接收，稍后会自动出现」——
+   * 当成「这次分享里没有内容」会让用户以为东西丢了，再分享一次，
+   * 而第一份其实过几秒就落盘了。
+   */
+  pending: boolean;
 }
 
 const IMAGE_EXT = /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i;
@@ -97,15 +105,25 @@ export async function takeIncomingShare(): Promise<IncomingShare | null> {
 
   /*
    * 原生把复制放在后台线程，先写一份 copying=true 的占位。这里等它收尾：
-   * 最多 12 秒；占位超过 60 秒还停着，说明上次进程被杀在半路，直接放弃。
-   * 不等待的话，大文件分享会在「文件列表还是空」的那一刻被消费掉，等于丢了。
+   * 最多 12 秒（40 × 300ms）；占位超过 60 秒还停着，说明上次进程被杀在半路。
+   *
+   * 超时**不当作「没有内容」**：告诉调用方 `pending`，让它说
+   * 「还在接收」而不是「什么都没接住」。文件之后还会落盘，下次前台回来能读到。
    */
+  let waitTimedOut = false;
   for (let i = 0; i < 40 && parsed?.copying === true; i++) {
-    if (Date.now() - at > 60_000) return null;
+    if (Date.now() - at > 60_000) {
+      // 占位太旧：上一次进程被杀在复制中途，这份分享永远不会完成了
+      return null;
+    }
     await new Promise((resolve) => setTimeout(resolve, 300));
     parsed = await readPayload();
   }
-  if (!parsed || parsed.copying === true) return null;
+  if (!parsed) return null;
+  if (parsed.copying === true) {
+    // 等到 12 秒还在复制：不改幂等键，让下一次前台回来继续等同一个 at
+    waitTimedOut = true;
+  }
 
   let last = 0;
   try {
@@ -114,6 +132,15 @@ export async function takeIncomingShare(): Promise<IncomingShare | null> {
     last = 0;
   }
   if (at <= last) return null;
+
+  if (waitTimedOut) {
+    /*
+     * 还没复制完：**不动幂等键**，把当前状态交回给界面。
+     * 动键的话，等它复制完就再也读不到（`at <= last`）—— 那才是真的丢。
+     */
+    return { at, prevAt: last, mime: typeof parsed.mime === 'string' ? parsed.mime : '',
+      text: typeof parsed.text === 'string' ? parsed.text : '', files: [], skipped: [], pending: true };
+  }
 
   try {
     await repo.setSetting(LAST_KEY, String(at));
@@ -167,7 +194,7 @@ export async function takeIncomingShare(): Promise<IncomingShare | null> {
     }
   }
 
-  return { at, prevAt: last, mime, text, files, skipped };
+  return { at, prevAt: last, mime, text, files, skipped, pending: false };
 }
 
 /**
@@ -175,9 +202,17 @@ export async function takeIncomingShare(): Promise<IncomingShare | null> {
  *
  * **只在「一份都没处理成功」时调**：全都失败说明这次分享等于丢了，下次启动要能重来一次；
  * 已经存进去一部分时退回去会让那部分再进一遍（重复比丢失好，但能不重复就别重复）。
+ *
+ * **退之前先确认键还停在这次分享上**：这中间用户可能又分享了一份，
+ * 那份已经被正常消费、把键推到了更大的值；无脑写回 `prevAt` 会把它倒退，
+ * 于是已经导入过的那份下次启动又进一遍。
  */
-export async function rewindIncomingShare(prevAt: number): Promise<void> {
+export async function rewindIncomingShare(prevAt: number, at?: number): Promise<void> {
   try {
+    if (at !== undefined) {
+      const current = Number(await repo.getSetting(LAST_KEY)) || 0;
+      if (current !== at) return; // 已经是更新的一次分享，不要倒退
+    }
     await repo.setSetting(LAST_KEY, String(prevAt));
   } catch {
     /* 退不回去最多丢这一条；不因为记不上键把错误盖成别的 */

@@ -141,8 +141,17 @@ export interface DocumentPlan {
   /** 检索时看过多少片段，界面据此说「查了 N 段」 */
   scanned: number;
   strategy: 'precise' | 'overview';
-  /** 这些文档里一段相关内容都没有 */
+  /** 这些文档里一段相关内容都没有（确实检索过、确实没命中） */
   emptyDocs: string[];
+  /**
+   * 检索本身失败的文档。
+   *
+   * 与 `emptyDocs` **必须分开**：前者的意思是「这篇里没有相关内容」，
+   * 后者的意思是「我们没读成这篇」。混在一起时提示词会写「这几份文档里
+   * 没有找到相关内容」，模型于是笃定地回答「文档里没提到」——
+   * 实际上一次普通查询异常就能造出这个结论，而且全程没有任何报错。
+   */
+  failedDocs: string[];
 }
 
 interface Candidate {
@@ -231,9 +240,11 @@ async function collectPrecise(
   docs: DocumentMeta[],
   question: string,
   repo: DocumentRepo,
-): Promise<{ byDoc: Map<number, Candidate[]>; scanned: number }> {
+): Promise<{ byDoc: Map<number, Candidate[]>; scanned: number; failed: number[] }> {
   const tokens = tokenizeText(question);
   const byDoc = new Map<number, Candidate[]>();
+  /** 查询本身出错的文档。和「查了但没有命中」必须分开 —— 见下面的注释 */
+  const failed: number[] = [];
   let scanned = 0;
 
   for (const doc of docs) {
@@ -241,8 +252,15 @@ async function collectPrecise(
     try {
       hits = await repo.searchDocumentChunks(question, [doc.id], DOC_LIMITS.perDocHits);
     } catch {
-      // 单篇检索失败只让这一篇没有候选，不牵连整次提问：
-      // 用户已经看到范围，少一篇会体现在 coverage 里
+      /*
+       * 单篇检索失败只让这一篇没有候选，不牵连整次提问（用户已经看到范围，
+       * 少一篇不该让整句话答不出来）—— 但**要记下来**。
+       * 原来这里只是 `hits = []`，于是这篇文档和「检索了但确实没命中」长得一模一样，
+       * 一起进 `emptyDocs`，提示词里写成「这几份文档里没有找到相关内容」，
+       * 模型于是很笃定地回答「文档里没提到」—— 而真相是我们根本没读成。
+       * 这类错误没有任何报错，是这次复审里最该修的一种。
+       */
+      failed.push(doc.id);
       hits = [];
     }
     const list = ownChunks(hits, doc.id).map((chunk, i) => ({
@@ -255,28 +273,31 @@ async function collectPrecise(
     byDoc.set(doc.id, list);
   }
 
-  return { byDoc, scanned };
+  return { byDoc, scanned, failed };
 }
 
 /** 概括检索：按切片序均匀取样，不要退化成关键词检索 */
 async function collectOverview(
   docs: DocumentMeta[],
   repo: DocumentRepo,
-): Promise<{ byDoc: Map<number, DocumentChunk[]>; scanned: number }> {
+): Promise<{ byDoc: Map<number, DocumentChunk[]>; scanned: number; failed: number[] }> {
   const byDoc = new Map<number, DocumentChunk[]>();
+  const failed: number[] = [];
   let scanned = 0;
   for (const doc of docs) {
     let chunks: DocumentChunk[] = [];
     try {
       chunks = await repo.listDocumentChunks(doc.id);
     } catch {
+      // 同 collectPrecise：查询失败 ≠ 没有内容，单独记账
+      failed.push(doc.id);
       chunks = [];
     }
     const list = ownChunks(chunks, doc.id).sort((a, b) => a.ordinal - b.ordinal);
     scanned += list.length;
     byDoc.set(doc.id, list);
   }
-  return { byDoc, scanned };
+  return { byDoc, scanned, failed };
 }
 
 /**
@@ -294,7 +315,7 @@ export async function planDocumentMaterials(
   const safeBudget = Math.max(0, Math.floor(budget));
 
   if (!n || safeBudget <= 0) {
-    return { picks: [], coverage: [], truncated: false, scanned: 0, strategy, emptyDocs: [] };
+    return { picks: [], coverage: [], truncated: false, scanned: 0, strategy, emptyDocs: [], failedDocs: [] };
   }
 
   // 每篇的保底份额与单篇上限。上限取一半预算，是为了「一篇吃光」不能发生
@@ -330,16 +351,19 @@ export async function planDocumentMaterials(
 
   let scanned = 0;
   const emptyDocs: string[] = [];
+  const failedIds = new Set<number>();
 
   if (strategy === 'precise') {
-    const { byDoc, scanned: s } = await collectPrecise(docs, question, repo);
+    const { byDoc, scanned: s, failed } = await collectPrecise(docs, question, repo);
     scanned = s;
+    for (const id of failed) failedIds.add(id);
 
     // 1) 保底：每篇有命中的文档先拿第一段
     for (const doc of docs) {
       const list = byDoc.get(doc.id) ?? [];
       if (!list.length) {
-        emptyDocs.push(doc.name);
+        // 检索失败的进 failedDocs（下面统一收集），不算「没有相关内容」
+        if (!failedIds.has(doc.id)) emptyDocs.push(doc.name);
         continue;
       }
       if (take(doc, list[0], firstCap)) cursor.set(doc.id, 1);
@@ -378,12 +402,13 @@ export async function planDocumentMaterials(
       take(item.doc, item.cand, DOC_LIMITS.maxChunkChars);
     }
   } else {
-    const { byDoc, scanned: s } = await collectOverview(docs, repo);
+    const { byDoc, scanned: s, failed } = await collectOverview(docs, repo);
     scanned = s;
+    for (const id of failed) failedIds.add(id);
     const taken = new Map<number, number[]>();
     for (const doc of docs) {
       const list = byDoc.get(doc.id) ?? [];
-      if (!list.length) emptyDocs.push(doc.name);
+      if (!list.length && !failedIds.has(doc.id)) emptyDocs.push(doc.name);
       taken.set(doc.id, []);
     }
 
@@ -438,7 +463,9 @@ export async function planDocumentMaterials(
     picks.some((p) => p.clipped) ||
     coverage.some((c) => c.includedChunks > 0 && c.includedChunks < c.totalChunks);
 
-  return { picks, coverage, truncated, scanned, strategy, emptyDocs };
+  const failedDocs = docs.filter((doc) => failedIds.has(doc.id)).map((doc) => doc.name);
+
+  return { picks, coverage, truncated, scanned, strategy, emptyDocs, failedDocs };
 }
 
 /**
@@ -490,6 +517,17 @@ export function buildDocumentMaterials(plan: DocumentPlan): string {
 
   if (plan.emptyDocs.length) {
     out.push(`（这几份文档里没有找到相关内容：${plan.emptyDocs.map((n) => `《${n}》`).join('')}）`);
+  }
+  /*
+   * 检索失败的文档**必须单独说一句**，而且用词不能说成「没有相关内容」。
+   * 混进 emptyDocs 时，模型会照着那句话回答「文档里没提到」——
+   * 而实际是我们没读成这篇（一次普通查询异常就够了），用户没有任何办法看出来。
+   */
+  if (plan.failedDocs.length) {
+    out.push(
+      `（这几份文档这次没能检索成功：${plan.failedDocs.map((n) => `《${n}》`).join('')}。` +
+        '回答里不要说它们「没有相关内容」——需要时直接说明这次没能读到这几份。）',
+    );
   }
   if (plan.truncated) {
     out.push(
