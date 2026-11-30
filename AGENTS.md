@@ -108,7 +108,7 @@ const { c, styles, metrics } = useThemedStyles(makeStyles);
 ## 5. 存储、历史兼容与配图
 
 - [Repo接口](<src/db/types.ts>)、[Native实现](<src/db/repo.native.ts>)和[Web实现](<src/db/repo.web.ts>)必须同步。Web驱动服务编译/内存测试，不证明原生SQLite迁移、文件或事务故障已验。
-- **18段迁移不改写**（v1–v17 已随 v0.35.0 及更早版本发布；v18 是工作树里的未发布迁移，**不包含在已发布的 v0.36.0 APK 里**；旧id/字段/原件路径不随清理删除）。数据库结构为v18（v17 在 v0.28 加软删、`stage`/`origin_id`、`doc_tags`/`doc_tag_links`/`doc_proposals`；v18 在工作树给 `notes` 加 `deleted_at`）；v0.34 起每一版的 SQL 与版本号在同一个事务里，但仍缺一次「升级中途断电」的真机验收（现在最多验证到代码级事务边界）。
+- **18段迁移不改写**（v1–v17 已随 v0.35.0 及更早版本发布；v18 给 `notes` 加 `deleted_at`，已随 v0.37.0 发布；旧id/字段/原件路径不随清理删除）。数据库结构为v18（v17 在 v0.28 加软删、`stage`/`origin_id`、`doc_tags`/`doc_tag_links`/`doc_proposals`）；v0.34 起每一版的 SQL 与版本号在同一个事务里，但仍缺一次「升级中途断电」的真机验收（现在最多验证到代码级事务边界）。
 - 保留旧 `tags`、`nature`、旧会话指针等兼容字段。标签不是实体，不建标签表或恢复管理UI；清理导入标签时 `cleanTag` 保留显示大小写，`normalizeTag` 只作比较键，统一去重逻辑。
 - v16已把单图列迁入 `fragment_images`；旧 `image_path` / `image_text` 列不删。每张图有独立id、路径、ordinal和文字状态，忙碌/失败集合的键是**配图id**。
 - `text === null` 表示未读，空串表示已读但无字；两者不能混。自动读图只在需要材料时发生，保存图片不触发模型。读图应串行、守预算，失败和剩余数量如实报告。
