@@ -6,7 +6,7 @@
 
 个人单机 Android 记录工具。记录时不要求分类；「问」负责问答、整理碎片、整理待办和发起月总结。没有账号、应用后端或云同步；**这不表示 AI、联网搜索和云解析不会发送资料**，外发边界见下文。
 
-**v0.37.0 已发布**（[发布页](https://github.com/gup-n/fragements/releases/tag/v0.37.0)，`draft=false`）。它修掉 v0.36.0 里两个会丢数据的问题：完整备份只打包数据库（图片与原件被过滤掉）、恢复被打断时的保护缺口，并带上月总结软删（迁移 v18）与另外五处复审修回。[下载 v0.37.0](https://github.com/gup-n/fragements/releases/download/v0.37.0/fragments-v0.37.0.apk)（字节数与 SHA-256 待构建后回填） · 可回退：[v0.36.0](https://github.com/gup-n/fragements/releases/download/v0.36.0/fragments-v0.36.0.apk)（26,400,150 字节，SHA-256 `a807e635…752a`）、[v0.35.0](https://github.com/gup-n/fragements/releases/download/v0.35.0/fragments-v0.35.0.apk)（26,381,726 字节，SHA-256 `d44d7f6cbae42dcf0973f069fbc3fa30a3d17b15cf9da4083029c0647dd41c34`）。**v0.34–v0.37 的真机都没验**。
+**v0.37.0 已发布**（[发布页](https://github.com/gup-n/fragements/releases/tag/v0.37.0)，`draft=false`）。它修掉 v0.36.0 里两个会丢数据的问题：完整备份只打包数据库（图片与原件被过滤掉）、恢复被打断时的保护缺口，并带上月总结软删（迁移 v18）与另外五处复审修回。[下载 v0.37.0](https://github.com/gup-n/fragements/releases/download/v0.37.0/fragments-v0.37.0.apk)（26,405,974 字节，SHA-256 `3f8e57f287c5e503c21aec3a52f0c1dc61f429d5df3e0ced189eaedcd7b70280`） · 可回退：[v0.36.0](https://github.com/gup-n/fragements/releases/download/v0.36.0/fragments-v0.36.0.apk)（26,400,150 字节，SHA-256 `a807e635…752a`）、[v0.35.0](https://github.com/gup-n/fragements/releases/download/v0.35.0/fragments-v0.35.0.apk)（26,381,726 字节，SHA-256 `d44d7f6cbae42dcf0973f069fbc3fa30a3d17b15cf9da4083029c0647dd41c34`）。**v0.34–v0.37 的真机都没验**。
 
 | 项 | 值 |
 |---|---|
